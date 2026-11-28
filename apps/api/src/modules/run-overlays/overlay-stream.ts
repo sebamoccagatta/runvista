@@ -115,6 +115,10 @@ export function createOverlayStream({
         });
         break;
 
+      case 'badges-changed':
+        send('badges-changed', {});
+        break;
+
       case 'access-revoked':
         if (event.overlayId === overlayId) {
           revoke();

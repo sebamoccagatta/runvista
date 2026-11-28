@@ -38,7 +38,26 @@ export interface GameBadge {
   leader: string;
   /** Nivel del Pokémon más alto del equipo principal del líder, sin aumento. */
   levelCap: number;
+  /** Colores del icono vectorial, que se usa si la imagen no carga. */
   colors: BadgeColors;
+  /** Imagen de la medalla: sprite del repositorio PokeAPI, como los de Pokémon. */
+  imageUrl: string;
+}
+
+const BADGE_SPRITE_BASE_URL =
+  'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges';
+
+function getBadgeSpriteUrl(spriteId: number): string {
+  return `${BADGE_SPRITE_BASE_URL}/${spriteId}.png`;
+}
+
+/** Comprueba que una URL sea una imagen de medalla del repositorio esperado. */
+export function isBadgeImageUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith(`${BADGE_SPRITE_BASE_URL}/`)) {
+    return false;
+  }
+
+  return /^\d{1,3}\.png$/.test(value.slice(BADGE_SPRITE_BASE_URL.length + 1));
 }
 
 /** Aumento máximo del nivel de los rivales que se puede configurar, en porcentaje. */
@@ -50,6 +69,8 @@ interface BadgeDefinition {
   region: BadgeRegion;
   name: string;
   colors: BadgeColors;
+  /** Número de la imagen en sprites/badges de PokeAPI. */
+  spriteId: number;
 }
 
 function badge(
@@ -57,94 +78,88 @@ function badge(
   name: string,
   primary: string,
   secondary: string,
+  spriteId: number,
 ): BadgeDefinition {
-  return { region, name, colors: { primary, secondary } };
+  return { region, name, colors: { primary, secondary }, spriteId };
 }
 
 const BADGE_DEFINITIONS: Readonly<Record<string, BadgeDefinition>> = Object.freeze({
   // Kanto
-  'kanto-boulder': badge('kanto', 'Medalla Roca', '#9e8f7a', '#5d4b3a'),
-  'kanto-cascade': badge('kanto', 'Medalla Cascada', '#4fc3f7', '#0277bd'),
-  'kanto-thunder': badge('kanto', 'Medalla Trueno', '#fdd835', '#f57f17'),
-  'kanto-rainbow': badge('kanto', 'Medalla Arcoíris', '#66bb6a', '#ec407a'),
-  'kanto-soul': badge('kanto', 'Medalla Alma', '#f06292', '#880e4f'),
-  'kanto-marsh': badge('kanto', 'Medalla Pantano', '#ffca28', '#6a1b9a'),
-  'kanto-volcano': badge('kanto', 'Medalla Volcán', '#ef5350', '#b71c1c'),
-  'kanto-earth': badge('kanto', 'Medalla Tierra', '#8d6e63', '#2e7d32'),
-
+  'kanto-boulder': badge('kanto', 'Medalla Roca', '#9e8f7a', '#5d4b3a', 1),
+  'kanto-cascade': badge('kanto', 'Medalla Cascada', '#4fc3f7', '#0277bd', 2),
+  'kanto-thunder': badge('kanto', 'Medalla Trueno', '#fdd835', '#f57f17', 3),
+  'kanto-rainbow': badge('kanto', 'Medalla Arcoíris', '#66bb6a', '#ec407a', 4),
+  'kanto-soul': badge('kanto', 'Medalla Alma', '#f06292', '#880e4f', 5),
+  'kanto-marsh': badge('kanto', 'Medalla Pantano', '#ffca28', '#6a1b9a', 6),
+  'kanto-volcano': badge('kanto', 'Medalla Volcán', '#ef5350', '#b71c1c', 7),
+  'kanto-earth': badge('kanto', 'Medalla Tierra', '#8d6e63', '#2e7d32', 8),
   // Johto
-  'johto-zephyr': badge('johto', 'Medalla Céfiro', '#b0bec5', '#546e7a'),
-  'johto-hive': badge('johto', 'Medalla Colmena', '#ffd54f', '#ef6c00'),
-  'johto-plain': badge('johto', 'Medalla Planicie', '#f48fb1', '#ad1457'),
-  'johto-fog': badge('johto', 'Medalla Niebla', '#ce93d8', '#4a148c'),
-  'johto-storm': badge('johto', 'Medalla Tormenta', '#eceff1', '#455a64'),
-  'johto-mineral': badge('johto', 'Medalla Mineral', '#cfd8dc', '#607d8b'),
-  'johto-glacier': badge('johto', 'Medalla Glaciar', '#80deea', '#006064'),
-  'johto-rising': badge('johto', 'Medalla Ascenso', '#ff7043', '#bf360c'),
-
+  'johto-zephyr': badge('johto', 'Medalla Céfiro', '#b0bec5', '#546e7a', 9),
+  'johto-hive': badge('johto', 'Medalla Colmena', '#ffd54f', '#ef6c00', 10),
+  'johto-plain': badge('johto', 'Medalla Planicie', '#f48fb1', '#ad1457', 11),
+  'johto-fog': badge('johto', 'Medalla Niebla', '#ce93d8', '#4a148c', 12),
+  'johto-storm': badge('johto', 'Medalla Tormenta', '#eceff1', '#455a64', 13),
+  'johto-mineral': badge('johto', 'Medalla Mineral', '#cfd8dc', '#607d8b', 14),
+  'johto-glacier': badge('johto', 'Medalla Glaciar', '#80deea', '#006064', 15),
+  'johto-rising': badge('johto', 'Medalla Ascenso', '#ff7043', '#bf360c', 16),
   // Hoenn
-  'hoenn-stone': badge('hoenn', 'Medalla Piedra', '#bcaaa4', '#4e342e'),
-  'hoenn-knuckle': badge('hoenn', 'Medalla Puño', '#ef9a9a', '#b71c1c'),
-  'hoenn-dynamo': badge('hoenn', 'Medalla Dinamo', '#fff176', '#f9a825'),
-  'hoenn-heat': badge('hoenn', 'Medalla Calor', '#ff8a65', '#d84315'),
-  'hoenn-balance': badge('hoenn', 'Medalla Equilibrio', '#e0e0e0', '#616161'),
-  'hoenn-feather': badge('hoenn', 'Medalla Pluma', '#81d4fa', '#0277bd'),
-  'hoenn-mind': badge('hoenn', 'Medalla Mente', '#ce93d8', '#6a1b9a'),
-  'hoenn-rain': badge('hoenn', 'Medalla Lluvia', '#64b5f6', '#0d47a1'),
-
+  'hoenn-stone': badge('hoenn', 'Medalla Piedra', '#bcaaa4', '#4e342e', 17),
+  'hoenn-knuckle': badge('hoenn', 'Medalla Puño', '#ef9a9a', '#b71c1c', 18),
+  'hoenn-dynamo': badge('hoenn', 'Medalla Dinamo', '#fff176', '#f9a825', 19),
+  'hoenn-heat': badge('hoenn', 'Medalla Calor', '#ff8a65', '#d84315', 20),
+  'hoenn-balance': badge('hoenn', 'Medalla Equilibrio', '#e0e0e0', '#616161', 21),
+  'hoenn-feather': badge('hoenn', 'Medalla Pluma', '#81d4fa', '#0277bd', 22),
+  'hoenn-mind': badge('hoenn', 'Medalla Mente', '#ce93d8', '#6a1b9a', 23),
+  'hoenn-rain': badge('hoenn', 'Medalla Lluvia', '#64b5f6', '#0d47a1', 24),
   // Sinnoh
-  'sinnoh-coal': badge('sinnoh', 'Medalla Hulla', '#a1887f', '#3e2723'),
-  'sinnoh-forest': badge('sinnoh', 'Medalla Bosque', '#81c784', '#1b5e20'),
-  'sinnoh-cobble': badge('sinnoh', 'Medalla Adoquín', '#ffb74d', '#e65100'),
-  'sinnoh-fen': badge('sinnoh', 'Medalla Ciénaga', '#4dd0e1', '#006064'),
-  'sinnoh-relic': badge('sinnoh', 'Medalla Reliquia', '#ba68c8', '#4a148c'),
-  'sinnoh-mine': badge('sinnoh', 'Medalla Mina', '#b0bec5', '#263238'),
-  'sinnoh-icicle': badge('sinnoh', 'Medalla Carámbano', '#b3e5fc', '#01579b'),
-  'sinnoh-beacon': badge('sinnoh', 'Medalla Faro', '#fff59d', '#f57f17'),
-
+  'sinnoh-coal': badge('sinnoh', 'Medalla Hulla', '#a1887f', '#3e2723', 25),
+  'sinnoh-forest': badge('sinnoh', 'Medalla Bosque', '#81c784', '#1b5e20', 26),
+  'sinnoh-cobble': badge('sinnoh', 'Medalla Adoquín', '#ffb74d', '#e65100', 27),
+  'sinnoh-fen': badge('sinnoh', 'Medalla Ciénaga', '#4dd0e1', '#006064', 28),
+  'sinnoh-relic': badge('sinnoh', 'Medalla Reliquia', '#ba68c8', '#4a148c', 29),
+  'sinnoh-mine': badge('sinnoh', 'Medalla Mina', '#b0bec5', '#263238', 30),
+  'sinnoh-icicle': badge('sinnoh', 'Medalla Carámbano', '#b3e5fc', '#01579b', 31),
+  'sinnoh-beacon': badge('sinnoh', 'Medalla Faro', '#fff59d', '#f57f17', 32),
   // Teselia (Negro/Blanco y Negro 2/Blanco 2)
-  'unova-trio': badge('unova', 'Medalla Trío', '#81c784', '#e53935'),
-  'unova-basic': badge('unova', 'Medalla Básica', '#bdbdbd', '#424242'),
-  'unova-insect': badge('unova', 'Medalla Insecto', '#aed581', '#558b2f'),
-  'unova-bolt': badge('unova', 'Medalla Voltio', '#fff176', '#f9a825'),
-  'unova-quake': badge('unova', 'Medalla Temblor', '#bcaaa4', '#5d4037'),
-  'unova-jet': badge('unova', 'Medalla Jet', '#90caf9', '#1565c0'),
-  'unova-freeze': badge('unova', 'Medalla Helada', '#e1f5fe', '#0288d1'),
-  'unova-legend': badge('unova', 'Medalla Leyenda', '#ef5350', '#4a148c'),
-  'unova-toxic': badge('unova', 'Medalla Tóxica', '#ba68c8', '#6a1b9a'),
-  'unova-wave': badge('unova', 'Medalla Ola', '#4fc3f7', '#01579b'),
-
+  'unova-trio': badge('unova', 'Medalla Trío', '#81c784', '#e53935', 33),
+  'unova-basic': badge('unova', 'Medalla Básica', '#bdbdbd', '#424242', 34),
+  'unova-insect': badge('unova', 'Medalla Insecto', '#aed581', '#558b2f', 36),
+  'unova-bolt': badge('unova', 'Medalla Voltio', '#fff176', '#f9a825', 37),
+  'unova-quake': badge('unova', 'Medalla Temblor', '#bcaaa4', '#5d4037', 38),
+  'unova-jet': badge('unova', 'Medalla Jet', '#90caf9', '#1565c0', 39),
+  'unova-freeze': badge('unova', 'Medalla Helada', '#e1f5fe', '#0288d1', 40),
+  'unova-legend': badge('unova', 'Medalla Leyenda', '#ef5350', '#4a148c', 41),
+  'unova-toxic': badge('unova', 'Medalla Tóxica', '#ba68c8', '#6a1b9a', 35),
+  'unova-wave': badge('unova', 'Medalla Ola', '#4fc3f7', '#01579b', 42),
   // Kalos
-  'kalos-bug': badge('kalos', 'Medalla Bicho', '#c5e1a5', '#33691e'),
-  'kalos-cliff': badge('kalos', 'Medalla Acantilado', '#d7ccc8', '#6d4c41'),
-  'kalos-rumble': badge('kalos', 'Medalla Estruendo', '#ffab91', '#bf360c'),
-  'kalos-plant': badge('kalos', 'Medalla Planta', '#a5d6a7', '#2e7d32'),
-  'kalos-voltage': badge('kalos', 'Medalla Voltaje', '#fff176', '#f57f17'),
-  'kalos-fairy': badge('kalos', 'Medalla Hada', '#f8bbd0', '#ec407a'),
-  'kalos-psychic': badge('kalos', 'Medalla Psíquica', '#e1bee7', '#8e24aa'),
-  'kalos-iceberg': badge('kalos', 'Medalla Iceberg', '#e0f7fa', '#0097a7'),
-
+  'kalos-bug': badge('kalos', 'Medalla Bicho', '#c5e1a5', '#33691e', 43),
+  'kalos-cliff': badge('kalos', 'Medalla Acantilado', '#d7ccc8', '#6d4c41', 44),
+  'kalos-rumble': badge('kalos', 'Medalla Estruendo', '#ffab91', '#bf360c', 45),
+  'kalos-plant': badge('kalos', 'Medalla Planta', '#a5d6a7', '#2e7d32', 46),
+  'kalos-voltage': badge('kalos', 'Medalla Voltaje', '#fff176', '#f57f17', 47),
+  'kalos-fairy': badge('kalos', 'Medalla Hada', '#f8bbd0', '#ec407a', 48),
+  'kalos-psychic': badge('kalos', 'Medalla Psíquica', '#e1bee7', '#8e24aa', 49),
+  'kalos-iceberg': badge('kalos', 'Medalla Iceberg', '#e0f7fa', '#0097a7', 50),
   // Galar (Espada y Escudo se diferencian en dos gimnasios)
-  'galar-grass': badge('galar', 'Medalla Planta', '#a5d6a7', '#2e7d32'),
-  'galar-water': badge('galar', 'Medalla Agua', '#64b5f6', '#0d47a1'),
-  'galar-fire': badge('galar', 'Medalla Fuego', '#ff8a65', '#bf360c'),
-  'galar-fighting': badge('galar', 'Medalla Lucha', '#ef9a9a', '#b71c1c'),
-  'galar-ghost': badge('galar', 'Medalla Fantasma', '#b39ddb', '#4527a0'),
-  'galar-fairy': badge('galar', 'Medalla Hada', '#f8bbd0', '#ad1457'),
-  'galar-rock': badge('galar', 'Medalla Roca', '#bcaaa4', '#4e342e'),
-  'galar-ice': badge('galar', 'Medalla Hielo', '#b3e5fc', '#0277bd'),
-  'galar-dark': badge('galar', 'Medalla Siniestro', '#9e9e9e', '#212121'),
-  'galar-dragon': badge('galar', 'Medalla Dragón', '#7986cb', '#1a237e'),
-
+  'galar-grass': badge('galar', 'Medalla Planta', '#a5d6a7', '#2e7d32', 51),
+  'galar-water': badge('galar', 'Medalla Agua', '#64b5f6', '#0d47a1', 52),
+  'galar-fire': badge('galar', 'Medalla Fuego', '#ff8a65', '#bf360c', 53),
+  'galar-fighting': badge('galar', 'Medalla Lucha', '#ef9a9a', '#b71c1c', 54),
+  'galar-ghost': badge('galar', 'Medalla Fantasma', '#b39ddb', '#4527a0', 55),
+  'galar-fairy': badge('galar', 'Medalla Hada', '#f8bbd0', '#ad1457', 56),
+  'galar-rock': badge('galar', 'Medalla Roca', '#bcaaa4', '#4e342e', 57),
+  'galar-ice': badge('galar', 'Medalla Hielo', '#b3e5fc', '#0277bd', 58),
+  'galar-dark': badge('galar', 'Medalla Siniestro', '#9e9e9e', '#212121', 59),
+  'galar-dragon': badge('galar', 'Medalla Dragón', '#7986cb', '#1a237e', 60),
   // Paldea
-  'paldea-bug': badge('paldea', 'Medalla Bicho', '#c5e1a5', '#558b2f'),
-  'paldea-grass': badge('paldea', 'Medalla Planta', '#a5d6a7', '#2e7d32'),
-  'paldea-electric': badge('paldea', 'Medalla Eléctrico', '#fff176', '#f9a825'),
-  'paldea-water': badge('paldea', 'Medalla Agua', '#64b5f6', '#1565c0'),
-  'paldea-normal': badge('paldea', 'Medalla Normal', '#e0e0e0', '#757575'),
-  'paldea-ghost': badge('paldea', 'Medalla Fantasma', '#b39ddb', '#4527a0'),
-  'paldea-psychic': badge('paldea', 'Medalla Psíquico', '#f48fb1', '#ad1457'),
-  'paldea-ice': badge('paldea', 'Medalla Hielo', '#b3e5fc', '#0277bd'),
+  'paldea-bug': badge('paldea', 'Medalla Bicho', '#c5e1a5', '#558b2f', 70),
+  'paldea-grass': badge('paldea', 'Medalla Planta', '#a5d6a7', '#2e7d32', 71),
+  'paldea-electric': badge('paldea', 'Medalla Eléctrico', '#fff176', '#f9a825', 72),
+  'paldea-water': badge('paldea', 'Medalla Agua', '#64b5f6', '#1565c0', 73),
+  'paldea-normal': badge('paldea', 'Medalla Normal', '#e0e0e0', '#757575', 74),
+  'paldea-ghost': badge('paldea', 'Medalla Fantasma', '#b39ddb', '#4527a0', 75),
+  'paldea-psychic': badge('paldea', 'Medalla Psíquico', '#f48fb1', '#ad1457', 76),
+  'paldea-ice': badge('paldea', 'Medalla Hielo', '#b3e5fc', '#0277bd', 77),
 });
 
 /** Medalla, líder que la entrega y tope de nivel, en el orden en que se consiguen. */
@@ -171,7 +186,15 @@ function defineGame(entries: readonly BadgeEntry[]): readonly GameBadge[] {
 
       seen.add(key);
 
-      return Object.freeze({ key, leader, levelCap, ...definition });
+      const { spriteId, ...rest } = definition;
+
+      return Object.freeze({
+        key,
+        leader,
+        levelCap,
+        ...rest,
+        imageUrl: getBadgeSpriteUrl(spriteId),
+      });
     }),
   );
 }

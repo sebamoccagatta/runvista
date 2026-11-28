@@ -188,6 +188,8 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
       ...defaults,
       style: layout.style,
       animations: layout.animations,
+      // La posición de las medallas la eligió el usuario: se conserva igual que el estilo.
+      badges: layout.badges,
       elements: defaults.elements.map((element) => {
         const previous = layout.elements.find((item) => item.slot === element.slot);
 
@@ -575,6 +577,34 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                     </fieldset>
                   </>
                 )}
+
+                <section
+                  aria-labelledby="badges-block-title"
+                  className="space-y-3 border-t border-white/10 pt-4"
+                >
+                  <div>
+                    <h3 id="badges-block-title" className="text-sm font-bold">
+                      Medallas
+                    </h3>
+                    <p className="mt-1 text-xs text-text-secondary">
+                      Fila de iconos de las medallas del juego. Se actualiza en vivo al marcarlas.
+                    </p>
+                  </div>
+
+                  <label className="flex items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={layout.badges.visible}
+                      onChange={(event) => {
+                        changeLayout({
+                          ...layout,
+                          badges: { ...layout.badges, visible: event.target.checked },
+                        });
+                      }}
+                    />
+                    Mostrar medallas en el overlay
+                  </label>
+                </section>
 
                 <section
                   aria-labelledby="common-style-title"

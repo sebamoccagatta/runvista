@@ -1,3 +1,5 @@
+import { isBadgeImageUrl } from '@runvista/pokemon/badges';
+
 import { RunApiError } from '../api/runs.api';
 
 export interface RunBadge {
@@ -6,9 +8,19 @@ export interface RunBadge {
   name: string;
   leader: string;
   colors: { primary: string; secondary: string };
+  imageUrl: string;
   levelCap: number;
   obtained: boolean;
   obtainedAt: string | null;
+}
+
+/** Medalla tal como la envía el overlay público: solo lo que se dibuja. */
+export interface OverlayBadge {
+  key: string;
+  name: string;
+  colors: { primary: string; secondary: string };
+  imageUrl: string;
+  obtained: boolean;
 }
 
 export type RunBadgesState =
@@ -34,6 +46,7 @@ function isBadge(value: unknown): value is RunBadge {
     HEX_COLOR.test(colors.primary) &&
     typeof colors?.secondary === 'string' &&
     HEX_COLOR.test(colors.secondary) &&
+    isBadgeImageUrl(data.imageUrl) &&
     typeof data.levelCap === 'number' &&
     typeof data.obtained === 'boolean' &&
     (data.obtainedAt === null || typeof data.obtainedAt === 'string')

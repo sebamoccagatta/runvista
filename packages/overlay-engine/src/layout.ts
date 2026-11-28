@@ -38,6 +38,15 @@ export interface OverlayLayoutV1 {
   elements: OverlayElementGeometry[];
 }
 
+/** Bloque de medallas: una fila de iconos, independiente de los seis espacios. */
+export interface OverlayBadgesGeometry {
+  visible: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface OverlayLayout {
   version: 2;
   canvas: { width: typeof OVERLAY_CANVAS_WIDTH; height: typeof OVERLAY_CANVAS_HEIGHT };
@@ -45,6 +54,15 @@ export interface OverlayLayout {
   style: OverlayStyle;
   animations: { enabled: boolean };
   elements: OverlayElement[];
+  badges: OverlayBadgesGeometry;
+}
+
+/**
+ * Posición por defecto de las medallas. Empieza oculta: un overlay que no la
+ * configuró se ve exactamente igual que antes.
+ */
+export function createDefaultBadgesGeometry(): OverlayBadgesGeometry {
+  return { visible: false, x: 120, y: 40, width: 1680, height: 120 };
 }
 
 export function createDefaultOverlayLayout(): OverlayLayout {
@@ -67,6 +85,7 @@ export function createDefaultOverlayLayout(): OverlayLayout {
       showSpecies: false,
       showLevel: true,
     })),
+    badges: createDefaultBadgesGeometry(),
   };
 }
 
@@ -163,6 +182,31 @@ function copyGeometry(element: OverlayElementGeometry): OverlayElementGeometry {
   };
 }
 
+function isValidBadgesGeometry(value: unknown): value is OverlayBadgesGeometry {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['visible', 'x', 'y', 'width', 'height'])) {
+    return false;
+  }
+
+  const { visible, x, y, width, height } = value;
+
+  if (!isInteger(x) || !isInteger(y) || !isInteger(width) || !isInteger(height)) {
+    return false;
+  }
+
+  // La fila de medallas ocupa lo que necesite el lienzo, no un espacio de Pokémon.
+  const { min } = OVERLAY_ELEMENT_SIZE;
+
+  return (
+    typeof visible === 'boolean' &&
+    x >= 0 &&
+    y >= 0 &&
+    width >= min &&
+    height >= min &&
+    x + width <= OVERLAY_CANVAS_WIDTH &&
+    y + height <= OVERLAY_CANVAS_HEIGHT
+  );
+}
+
 function upgradeV1(value: Record<string, unknown>): OverlayLayout | null {
   if (
     !hasOnlyKeys(value, ['version', 'canvas', 'elements']) ||
@@ -177,13 +221,19 @@ function upgradeV1(value: Record<string, unknown>): OverlayLayout | null {
     style: cloneOverlayStyle(DEFAULT_OVERLAY_STYLE),
     animations: { enabled: true },
     elements: value.elements.map(copyGeometry),
+    badges: createDefaultBadgesGeometry(),
   };
 }
 
 function upgradeV2(value: Record<string, unknown>): OverlayLayout | null {
-  const { style, animations, elements } = value;
+  const { style, animations, elements, badges } = value;
 
-  if (!hasOnlyKeys(value, ['version', 'canvas', 'style', 'animations', 'elements'])) {
+  // `badges` es opcional: los layouts guardados antes de existir no lo tienen.
+  if (!hasOnlyKeys(value, ['version', 'canvas', 'style', 'animations', 'elements', 'badges'])) {
+    return null;
+  }
+
+  if (badges !== undefined && !isValidBadgesGeometry(badges)) {
     return null;
   }
 
@@ -217,6 +267,10 @@ function upgradeV2(value: Record<string, unknown>): OverlayLayout | null {
       ...copyGeometry(element),
       ...(element.style !== undefined ? { style: element.style as OverlayStylePatch } : {}),
     })),
+    badges:
+      badges !== undefined
+        ? { ...(badges as OverlayBadgesGeometry) }
+        : createDefaultBadgesGeometry(),
   };
 }
 

@@ -38,6 +38,7 @@ function snapshot(nickname = 'Pikachu original'): Response {
   return new Response(
     JSON.stringify({
       layout: createDefaultOverlayLayout(),
+      badges: [],
       pokemon: [
         { speciesId: 25, pokemonId: null, nickname, level: 20, isShiny: false, teamSlot: 1 },
       ],
@@ -129,6 +130,41 @@ describe('PublicObsOverlayPage', () => {
     await emit(currentSource(), 'team-published');
     expect(screen.getByText('Pikachu actualizado')).toBeTruthy();
     expect(screen.queryByText('Pikachu original')).toBeNull();
+  });
+
+  it('refreshes the badges when they change, without touching the team', async () => {
+    await mount();
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          layout: createDefaultOverlayLayout(),
+          pokemon: [
+            {
+              speciesId: 25,
+              pokemonId: null,
+              nickname: 'Pikachu original',
+              level: 20,
+              isShiny: false,
+              teamSlot: 1,
+            },
+          ],
+          badges: [
+            {
+              key: 'kanto-boulder',
+              name: 'Medalla Roca',
+              colors: { primary: '#9e8f7a', secondary: '#5d4b3a' },
+              imageUrl:
+                'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/1.png',
+              obtained: true,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await emit(currentSource(), 'badges-changed');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Pikachu original')).toBeTruthy();
   });
 
   it('clears the overlay immediately when access is revoked', async () => {
@@ -263,6 +299,7 @@ describe('PublicObsOverlayPage', () => {
       new Response(
         JSON.stringify({
           layout: createDefaultOverlayLayout(),
+          badges: [],
           pokemon: [
             {
               speciesId: 25,
@@ -289,6 +326,7 @@ describe('PublicObsOverlayPage', () => {
       new Response(
         JSON.stringify({
           layout: createDefaultOverlayLayout(),
+          badges: [],
           pokemon: [
             {
               speciesId: 25,

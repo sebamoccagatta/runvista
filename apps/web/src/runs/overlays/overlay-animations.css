@@ -109,3 +109,26 @@
 .runvista-leave {
   animation: runvista-leave 400ms ease-in both;
 }
+
+/* Medalla recién obtenida: aparece con un pequeño rebote y destello. */
+@keyframes runvista-badge-earned {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+    filter: brightness(2.2);
+  }
+  60% {
+    transform: scale(1.2);
+    opacity: 1;
+    filter: brightness(1.4);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+    filter: none;
+  }
+}
+
+.runvista-badge-earned {
+  animation: runvista-badge-earned 900ms ease-out both;
+}

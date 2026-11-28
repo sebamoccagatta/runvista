@@ -261,3 +261,26 @@ describe('overlay editor: produces valid layouts', () => {
     expect(upgradeLayout(layout)).not.toBeNull();
   });
 });
+
+describe('overlay editor: badges block', () => {
+  it('saves the badges block as visible when the switch is turned on', async () => {
+    await openEditor();
+
+    fireEvent.click(screen.getByLabelText('Mostrar medallas en el overlay'));
+
+    const layout = await savedLayout();
+
+    expect(layout.badges.visible).toBe(true);
+  });
+
+  it('keeps the badges position when the distribution is reset', async () => {
+    await openEditor();
+
+    fireEvent.click(screen.getByLabelText('Mostrar medallas en el overlay'));
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer distribución' }));
+
+    const layout = await savedLayout();
+
+    expect(layout.badges.visible).toBe(true);
+  });
+});

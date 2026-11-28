@@ -13,6 +13,7 @@ export interface RunBadgeView {
   name: string;
   leader: string;
   colors: GameBadge['colors'];
+  imageUrl: string;
   /** Tope de nivel del juego con el aumento del run ya aplicado. */
   levelCap: number;
   obtained: boolean;
@@ -71,6 +72,7 @@ export class RunBadgeService {
       name: badge.name,
       leader: badge.leader,
       colors: badge.colors,
+      imageUrl: badge.imageUrl,
       levelCap: calculateLevelCap(badge.levelCap, levelCapIncrease),
       obtained: obtainedAt.has(badge.key),
       obtainedAt: obtainedAt.get(badge.key) ?? null,

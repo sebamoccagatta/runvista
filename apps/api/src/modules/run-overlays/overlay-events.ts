@@ -5,6 +5,11 @@ export type OverlayEvent =
       version: number;
     }
   | {
+      // Cambiaron las medallas obtenidas o el juego que las define. Son datos en vivo.
+      type: 'badges-changed';
+      runId: string;
+    }
+  | {
       type: 'access-revoked';
       overlayId: string;
     }
@@ -73,6 +78,13 @@ export class OverlayEventBus {
       type: 'team-published',
       runId,
       version,
+    });
+  }
+
+  notifyBadges(runId: string): void {
+    this.emit(runId, {
+      type: 'badges-changed',
+      runId,
     });
   }
 

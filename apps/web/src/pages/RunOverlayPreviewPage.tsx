@@ -5,6 +5,7 @@ import { listRunPokemon, type RunPokemon } from '../runs/pokemon/pokemon.api';
 
 import { listRunOverlays, type RunOverlay } from '../runs/overlays/overlay.api';
 
+import { getRunBadges, type OverlayBadge } from '../runs/badges/badges.api';
 import { OverlayRenderer } from '../runs/overlays/OverlayRenderer';
 
 interface Viewport {
@@ -18,6 +19,7 @@ type PreviewState =
       status: 'ready';
       overlay: RunOverlay;
       pokemon: RunPokemon[];
+      badges: OverlayBadge[];
     }
   | { status: 'error' };
 
@@ -68,8 +70,10 @@ export function RunOverlayPreviewPage() {
     Promise.all([
       listRunOverlays(runId, controller.signal),
       listRunPokemon(runId, controller.signal),
+      // Sin medallas la vista previa sigue funcionando, solo sin la fila.
+      getRunBadges(runId, controller.signal).catch(() => null),
     ])
-      .then(([overlays, pokemon]) => {
+      .then(([overlays, pokemon, badgeState]) => {
         if (controller.signal.aborted) {
           return;
         }
@@ -85,6 +89,7 @@ export function RunOverlayPreviewPage() {
           status: 'ready',
           overlay,
           pokemon,
+          badges: badgeState?.configured ? badgeState.badges : [],
         });
       })
       .catch(() => {
@@ -122,7 +127,7 @@ export function RunOverlayPreviewPage() {
     );
   }
 
-  const { overlay, pokemon } = preview;
+  const { overlay, pokemon, badges } = preview;
 
   const scale = Math.min(
     viewport.width / overlay.layout.canvas.width,
@@ -146,7 +151,7 @@ export function RunOverlayPreviewPage() {
           transformOrigin: 'center center',
         }}
       >
-        <OverlayRenderer layout={overlay.layout} pokemon={pokemon} />
+        <OverlayRenderer layout={overlay.layout} pokemon={pokemon} badges={badges} />
       </div>
     </main>
   );

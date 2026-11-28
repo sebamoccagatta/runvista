@@ -13,6 +13,8 @@ import { generateOverlayToken, hashOverlayToken, isValidOverlayToken } from './o
 
 import { publishedTeamSchema } from '../run-pokemon/run-pokemon-publication.schemas.js';
 
+import { buildPublicBadges } from './public-badges.js';
+
 export class OverlayNameConflictError extends Error {
   constructor() {
     super('An overlay with this name already exists in the run');
@@ -228,6 +230,16 @@ export class RunOverlayService {
                 team: true,
               },
             },
+            configuration: {
+              select: {
+                gameId: true,
+              },
+            },
+            badges: {
+              select: {
+                badgeKey: true,
+              },
+            },
           },
         },
       },
@@ -250,9 +262,16 @@ export class RunOverlayService {
       return null;
     }
 
+    // Las medallas se leen en vivo; el equipo sigue el último snapshot publicado.
+    const badges = buildPublicBadges(
+      overlay.run.configuration?.gameId ?? null,
+      new Set(overlay.run.badges.map((badge) => badge.badgeKey)),
+    );
+
     return {
       layout,
       pokemon: parsedTeam.data,
+      badges,
     };
   }
 

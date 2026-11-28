@@ -1,15 +1,37 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 
+import { isBadgeImageUrl } from '@runvista/pokemon/badges';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 
 import { isOverlayLayout, type OverlayLayout } from '../runs/overlays/overlay.api';
 
+import type { OverlayBadge } from '../runs/badges/badges.api';
 import { OverlayRenderer, type OverlayTeamPokemon } from '../runs/overlays/OverlayRenderer';
 
 interface PublicOverlayData {
   layout: OverlayLayout;
   pokemon: OverlayTeamPokemon[];
+  badges: OverlayBadge[];
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/;
+
+function isOverlayBadge(value: unknown): value is OverlayBadge {
+  if (!isRecord(value) || !isRecord(value.colors)) {
+    return false;
+  }
+
+  return (
+    typeof value.key === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.colors.primary === 'string' &&
+    HEX_COLOR.test(value.colors.primary) &&
+    typeof value.colors.secondary === 'string' &&
+    HEX_COLOR.test(value.colors.secondary) &&
+    isBadgeImageUrl(value.imageUrl) &&
+    typeof value.obtained === 'boolean'
+  );
 }
 
 interface Viewport {
@@ -85,7 +107,9 @@ function isPublicOverlayData(value: unknown): value is PublicOverlayData {
     !isOverlayLayout(value.layout) ||
     !Array.isArray(value.pokemon) ||
     value.pokemon.length > 6 ||
-    !value.pokemon.every(isTeamPokemon)
+    !value.pokemon.every(isTeamPokemon) ||
+    !Array.isArray(value.badges) ||
+    !value.badges.every(isOverlayBadge)
   ) {
     return false;
   }
@@ -260,6 +284,11 @@ function PublicObsOverlayContent({ token }: { token: string }) {
         if (isCurrent()) void refresh();
       });
 
+      // Las medallas se leen en vivo: cada cambio pide el estado completo otra vez.
+      source.addEventListener('badges-changed', () => {
+        if (isCurrent()) void refresh();
+      });
+
       source.addEventListener('access-revoked', () => {
         if (isCurrent()) revokeLocalAccess();
       });
@@ -321,7 +350,7 @@ function PublicObsOverlayContent({ token }: { token: string }) {
           transformOrigin: 'center center',
         }}
       >
-        <OverlayRenderer layout={data.layout} pokemon={data.pokemon} />
+        <OverlayRenderer layout={data.layout} pokemon={data.pokemon} badges={data.badges} />
       </div>
     </main>
   );

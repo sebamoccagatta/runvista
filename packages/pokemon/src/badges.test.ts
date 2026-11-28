@@ -7,6 +7,7 @@ import {
   getGameBadge,
   getGameBadges,
   hasGameBadges,
+  isBadgeImageUrl,
   isGameBadgeKey,
   isValidLevelCapIncrease,
 } from './badges.js';
@@ -286,5 +287,80 @@ describe('isValidLevelCapIncrease', () => {
     expect(isValidLevelCapIncrease(101)).toBe(false);
     expect(isValidLevelCapIncrease(2.5)).toBe(false);
     expect(isValidLevelCapIncrease(Number.NaN)).toBe(false);
+  });
+});
+
+describe('badge images', () => {
+  const allBadges = POKEMON_GAMES.flatMap((game) => getGameBadges(game.id));
+
+  it('gives every badge an image from the expected repository', () => {
+    for (const badge of allBadges) {
+      expect(isBadgeImageUrl(badge.imageUrl), badge.key).toBe(true);
+    }
+  });
+
+  it('never gives two different badges the same image', () => {
+    const imageByKey = new Map<string, string>();
+
+    for (const badge of allBadges) {
+      imageByKey.set(badge.key, badge.imageUrl);
+    }
+
+    const images = [...imageByKey.values()];
+
+    expect(new Set(images).size).toBe(images.length);
+  });
+
+  it('uses the same image for a badge in every game that has it', () => {
+    expect(getGameBadge('red', 'kanto-boulder')?.imageUrl).toBe(
+      getGameBadge('gold', 'kanto-boulder')?.imageUrl,
+    );
+  });
+
+  it('points to known images', () => {
+    expect(getGameBadge('red', 'kanto-boulder')?.imageUrl).toBe(
+      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/1.png',
+    );
+    expect(getGameBadge('scarlet', 'paldea-ice')?.imageUrl).toBe(
+      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/77.png',
+    );
+  });
+
+  it('assigns the Unova images in the order the repository has them', () => {
+    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges';
+
+    // Verificado a ojo contra las imágenes: Trío tiene tres gemas, Tóxica es morada.
+    expect(getGameBadge('black', 'unova-trio')?.imageUrl).toBe(`${base}/33.png`);
+    expect(getGameBadge('black', 'unova-basic')?.imageUrl).toBe(`${base}/34.png`);
+    expect(getGameBadge('black-2', 'unova-toxic')?.imageUrl).toBe(`${base}/35.png`);
+    expect(getGameBadge('black', 'unova-insect')?.imageUrl).toBe(`${base}/36.png`);
+  });
+
+  it('keeps every image number within the 77 that the repository has', () => {
+    for (const badge of allBadges) {
+      const number = Number(badge.imageUrl.split('/').at(-1)?.replace('.png', ''));
+
+      expect(number, badge.key).toBeGreaterThanOrEqual(1);
+      expect(number, badge.key).toBeLessThanOrEqual(77);
+    }
+  });
+});
+
+describe('isBadgeImageUrl', () => {
+  it('rejects anything that is not a badge image of the repository', () => {
+    expect(isBadgeImageUrl('https://evil.example/sprites/badges/1.png')).toBe(false);
+    expect(
+      isBadgeImageUrl(
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/1.png',
+      ),
+    ).toBe(false);
+    expect(
+      isBadgeImageUrl(
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/1.svg',
+      ),
+    ).toBe(false);
+    expect(isBadgeImageUrl('javascript:alert(1)')).toBe(false);
+    expect(isBadgeImageUrl(undefined)).toBe(false);
+    expect(isBadgeImageUrl(42)).toBe(false);
   });
 });
