@@ -11,6 +11,14 @@ export interface RunBadge {
   obtainedAt: string | null;
 }
 
+/** Medalla tal como la envía el overlay público: solo lo que se dibuja. */
+export interface OverlayBadge {
+  key: string;
+  name: string;
+  colors: { primary: string; secondary: string };
+  obtained: boolean;
+}
+
 export type RunBadgesState =
   | { configured: false; badges: [] }
   | { configured: true; gameId: string; levelCapIncrease: number; badges: RunBadge[] };

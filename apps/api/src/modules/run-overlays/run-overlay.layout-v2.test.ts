@@ -159,7 +159,7 @@ describe('reading stored layouts', () => {
       runOverlay: {
         findFirst: vi.fn().mockResolvedValue({
           layout: v1Layout(),
-          run: { publishedTeam: null },
+          run: { publishedTeam: null, configuration: null, badges: [] },
         }),
       },
     } as unknown as PrismaClient;

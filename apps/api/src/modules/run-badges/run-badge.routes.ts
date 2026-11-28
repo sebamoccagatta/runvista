@@ -6,6 +6,8 @@ import {
   setRunBadgeParamsSchema,
 } from './run-badge.schemas.js';
 
+import { overlayEventBus } from '../run-overlays/overlay-events.js';
+
 import type { RunBadgeService } from './run-badge.service.js';
 
 type BadgeOperations = Pick<RunBadgeService, 'getBadges' | 'setBadge'>;
@@ -96,6 +98,8 @@ export function createRunBadgeRoutes({
         case 'BADGE_NOT_AVAILABLE':
           return reply.code(422).send({ error: 'BADGE_NOT_AVAILABLE' });
         case 'OK':
+          overlayEventBus.notifyBadges(params.data.id);
+
           return reply.code(200).send({
             key: params.data.key,
             obtained: result.obtained,

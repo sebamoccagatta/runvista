@@ -1,6 +1,12 @@
 import { useRef, useState, type PointerEvent } from 'react';
 
-import { FONT_FAMILY_STACKS, hexToRgba, resolveElementStyle } from '@runvista/overlay-engine';
+import {
+  FONT_FAMILY_STACKS,
+  OVERLAY_ELEMENT_SIZE,
+  hexToRgba,
+  resolveElementStyle,
+  type OverlayBadgesGeometry,
+} from '@runvista/overlay-engine';
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 import { getPokemonSpecies } from '@runvista/pokemon/species';
 import { getPokemonVariety } from '@runvista/pokemon/varieties';
@@ -21,14 +27,22 @@ interface OverlayCanvasProps {
 
 type GestureMode = 'move' | 'resize';
 
+/** Objetivo de un gesto: un espacio de Pokémon o el bloque de medallas. */
+type GestureTarget = number | 'badges';
+
+type Geometry = OverlayElement | OverlayBadgesGeometry;
+
 interface Gesture {
   pointerId: number;
-  slot: number;
+  target: GestureTarget;
   mode: GestureMode;
   startX: number;
   startY: number;
-  element: OverlayElement;
+  element: Geometry;
 }
+
+// El bloque de medallas es una fila: puede ocupar todo el lienzo, no solo un espacio.
+const MAX_SLOT_SIZE = 600;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
@@ -79,7 +93,8 @@ export function OverlayCanvas({
 
   function beginGesture(
     event: PointerEvent<HTMLElement>,
-    element: OverlayElement,
+    target: GestureTarget,
+    element: Geometry,
     mode: GestureMode,
   ) {
     if (event.pointerType === 'mouse' && event.button !== 0) {
@@ -89,20 +104,22 @@ export function OverlayCanvas({
     event.preventDefault();
     event.stopPropagation();
 
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
+    const surface = event.currentTarget;
+    surface.setPointerCapture(event.pointerId);
 
     gestureRef.current = {
       pointerId: event.pointerId,
-      slot: element.slot,
+      target,
       mode,
       startX: event.clientX,
       startY: event.clientY,
       element: { ...element },
     };
 
-    onSelectSlot(element.slot);
-    setActiveSlot(element.slot);
+    if (target !== 'badges') {
+      onSelectSlot(target);
+      setActiveSlot(target);
+    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -126,8 +143,9 @@ export function OverlayCanvas({
     );
 
     const original = gesture.element;
+    const maxSize = gesture.target === 'badges' ? layout.canvas.width : MAX_SLOT_SIZE;
 
-    let next: OverlayElement;
+    let next: Geometry;
 
     if (gesture.mode === 'move') {
       next = {
@@ -138,18 +156,29 @@ export function OverlayCanvas({
     } else {
       next = {
         ...original,
-        width: clamp(original.width + deltaX, 80, Math.min(600, layout.canvas.width - original.x)),
+        width: clamp(
+          original.width + deltaX,
+          OVERLAY_ELEMENT_SIZE.min,
+          Math.min(maxSize, layout.canvas.width - original.x),
+        ),
         height: clamp(
           original.height + deltaY,
-          80,
-          Math.min(600, layout.canvas.height - original.y),
+          OVERLAY_ELEMENT_SIZE.min,
+          Math.min(maxSize, layout.canvas.height - original.y),
         ),
       };
     }
 
+    if (gesture.target === 'badges') {
+      onChange({ ...layout, badges: next as OverlayBadgesGeometry });
+      return;
+    }
+
     onChange({
       ...layout,
-      elements: layout.elements.map((element) => (element.slot === gesture.slot ? next : element)),
+      elements: layout.elements.map((element) =>
+        element.slot === gesture.target ? (next as OverlayElement) : element,
+      ),
     });
   }
 
@@ -224,7 +253,7 @@ export function OverlayCanvas({
                   height: `${(element.height / layout.canvas.height) * 100}%`,
                   touchAction: 'none',
                 }}
-                onPointerDown={(event) => beginGesture(event, element, 'move')}
+                onPointerDown={(event) => beginGesture(event, element.slot, element, 'move')}
                 aria-label={`Posición ${element.slot}`}
               >
                 <div
@@ -317,13 +346,41 @@ export function OverlayCanvas({
                     className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-sm border border-amber-200 bg-accent shadow-lg sm:h-5 sm:w-5"
                     style={{ touchAction: 'none' }}
                     onPointerDown={(event) => {
-                      beginGesture(event, element, 'resize');
+                      beginGesture(event, element.slot, element, 'resize');
                     }}
                   />
                 )}
               </div>
             );
           })}
+
+          {layout.badges.visible && (
+            <div
+              aria-label="Bloque de medallas"
+              className="absolute z-10 flex items-center justify-center overflow-visible rounded-md border border-dashed border-amber-300/70 bg-amber-300/5"
+              style={{
+                left: `${(layout.badges.x / layout.canvas.width) * 100}%`,
+                top: `${(layout.badges.y / layout.canvas.height) * 100}%`,
+                width: `${(layout.badges.width / layout.canvas.width) * 100}%`,
+                height: `${(layout.badges.height / layout.canvas.height) * 100}%`,
+                touchAction: 'none',
+              }}
+              onPointerDown={(event) => beginGesture(event, 'badges', layout.badges, 'move')}
+            >
+              <span className="pointer-events-none text-xs font-semibold text-amber-200/90">
+                Medallas
+              </span>
+
+              <button
+                type="button"
+                aria-label="Redimensionar medallas"
+                title="Arrastrar para redimensionar"
+                className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-sm border border-amber-200 bg-accent shadow-lg sm:h-5 sm:w-5"
+                style={{ touchAction: 'none' }}
+                onPointerDown={(event) => beginGesture(event, 'badges', layout.badges, 'resize')}
+              />
+            </div>
+          )}
         </div>
       </div>
 

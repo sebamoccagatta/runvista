@@ -5,6 +5,8 @@ import {
   saveRunConfigurationSchema,
 } from './run-configuration.schemas.js';
 
+import { overlayEventBus } from '../run-overlays/overlay-events.js';
+
 import type { RunConfigurationService } from './run-configuration.service.js';
 
 type ConfigurationOperations = Pick<RunConfigurationService, 'getByRunId' | 'save'>;
@@ -72,6 +74,11 @@ export function createRunConfigurationRoutes({
       }
 
       const configuration = await service.save(request.actorId!, params.data.id, body.data);
+
+      if (configuration) {
+        // El juego y el aumento definen las medallas que ve OBS.
+        overlayEventBus.notifyBadges(params.data.id);
+      }
 
       if (!configuration) {
         return reply.code(404).send({

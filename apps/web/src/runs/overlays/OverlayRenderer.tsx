@@ -15,6 +15,8 @@ import {
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 
 import { getPokemonSpriteUrls } from '../pokemon/pokemon-sprites';
+import { BadgeIcon } from '../badges/BadgeIcon';
+import type { OverlayBadge } from '../badges/badges.api';
 import { PokeBallArt } from './PokeBallArt';
 
 import type { OverlayLayout } from './overlay.api';
@@ -36,6 +38,52 @@ export interface OverlayTeamPokemon {
 interface OverlayRendererProps {
   layout: OverlayLayout;
   pokemon: OverlayTeamPokemon[];
+  badges?: OverlayBadge[];
+}
+
+const NO_BADGES: OverlayBadge[] = [];
+
+/**
+ * Claves de las medallas que acaban de obtenerse, con un token que cambia en cada
+ * obtención: así la animación se reinicia aunque la misma medalla se marque de nuevo.
+ */
+function useEarnedBadges(badges: readonly OverlayBadge[], enabled: boolean) {
+  const [earned, setEarned] = useState<ReadonlyMap<string, number>>(new Map());
+  const previousRef = useRef<ReadonlySet<string> | null>(null);
+  const tokenRef = useRef(0);
+
+  useEffect(() => {
+    const obtained = new Set(badges.filter((badge) => badge.obtained).map((badge) => badge.key));
+    const previous = previousRef.current;
+
+    previousRef.current = obtained;
+
+    // La primera lectura no anima: es la carga inicial del overlay.
+    if (!previous || !enabled) {
+      return;
+    }
+
+    const newlyObtained = [...obtained].filter((key) => !previous.has(key));
+
+    if (newlyObtained.length === 0) {
+      return;
+    }
+
+    tokenRef.current += 1;
+    const token = tokenRef.current;
+
+    setEarned((current) => {
+      const next = new Map(current);
+
+      for (const key of newlyObtained) {
+        next.set(key, token);
+      }
+
+      return next;
+    });
+  }, [badges, enabled]);
+
+  return earned;
 }
 
 // Duración de la salida de un Pokémon del equipo; el espacio se vacía después.
@@ -191,10 +239,11 @@ function OverlayPokemonImage({ pokemon }: { pokemon: OverlayTeamPokemon }) {
   );
 }
 
-export function OverlayRenderer({ layout, pokemon }: OverlayRendererProps) {
+export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: OverlayRendererProps) {
   const animated = layout.animations.enabled;
   const motion = useTeamMotion(pokemon, animated);
   const team = getTeamSlotMembers(pokemon);
+  const earnedBadges = useEarnedBadges(badges, animated);
 
   return (
     <div
@@ -334,6 +383,39 @@ export function OverlayRenderer({ layout, pokemon }: OverlayRendererProps) {
           </div>
         );
       })}
+
+      {layout.badges.visible && badges.length > 0 && (
+        <div
+          aria-label="Medallas"
+          className="absolute flex items-center justify-center gap-[1%]"
+          style={{
+            left: layout.badges.x,
+            top: layout.badges.y,
+            width: layout.badges.width,
+            height: layout.badges.height,
+          }}
+        >
+          {badges.map((badge) => {
+            const token = earnedBadges.get(badge.key);
+
+            return (
+              <div
+                key={`${badge.key}-${token ?? 'still'}`}
+                className={`flex h-full min-w-0 shrink items-center justify-center ${
+                  token !== undefined && animated ? 'runvista-badge-earned' : ''
+                }`}
+                title={badge.name}
+              >
+                <BadgeIcon
+                  colors={badge.colors}
+                  obtained={badge.obtained}
+                  className="h-full w-auto aspect-square"
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,7 +18,16 @@ const publishedPokemon = {
 };
 
 function createService(overlay: unknown) {
-  const findFirst = vi.fn().mockResolvedValue(overlay);
+  // Un run sin configuración ni medallas: el overlay público sigue funcionando igual.
+  const withRunDefaults =
+    overlay && typeof overlay === 'object' && 'run' in overlay
+      ? {
+          ...overlay,
+          run: { configuration: null, badges: [], ...(overlay as { run: object }).run },
+        }
+      : overlay;
+
+  const findFirst = vi.fn().mockResolvedValue(withRunDefaults);
 
   const prisma = {
     runOverlay: {
@@ -86,6 +95,16 @@ describe('Public OBS overlay publication', () => {
             publishedTeam: {
               select: {
                 team: true,
+              },
+            },
+            configuration: {
+              select: {
+                gameId: true,
+              },
+            },
+            badges: {
+              select: {
+                badgeKey: true,
               },
             },
           },
