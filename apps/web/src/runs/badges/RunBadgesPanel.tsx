@@ -233,6 +233,7 @@ export function RunBadgesPanel({ runId, highestTeamLevel = null }: RunBadgesPane
                       >
                         <BadgeIcon
                           colors={badge.colors}
+                          imageUrl={badge.imageUrl}
                           obtained={badge.obtained}
                           className="h-12 w-12"
                         />

@@ -31,6 +31,12 @@ describe('buildPublicBadges', () => {
   it('sends only what the overlay draws, without the level cap', () => {
     const [badge] = buildPublicBadges('red', new Set());
 
-    expect(Object.keys(badge ?? {}).sort()).toEqual(['colors', 'key', 'name', 'obtained']);
+    expect(Object.keys(badge ?? {}).sort()).toEqual([
+      'colors',
+      'imageUrl',
+      'key',
+      'name',
+      'obtained',
+    ]);
   });
 });

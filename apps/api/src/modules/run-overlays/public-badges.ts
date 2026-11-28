@@ -5,6 +5,7 @@ export interface PublicOverlayBadge {
   key: string;
   name: string;
   colors: { primary: string; secondary: string };
+  imageUrl: string;
   obtained: boolean;
 }
 
@@ -24,6 +25,7 @@ export function buildPublicBadges(
     key: badge.key,
     name: badge.name,
     colors: { ...badge.colors },
+    imageUrl: badge.imageUrl,
     obtained: obtainedKeys.has(badge.key),
   }));
 }

@@ -18,6 +18,7 @@ function badge(key: string, obtained: boolean): OverlayBadge {
     key,
     name: `Medalla ${key}`,
     colors: { primary: '#9e8f7a', secondary: '#5d4b3a' },
+    imageUrl: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/1.png',
     obtained,
   };
 }
@@ -34,7 +35,7 @@ function layout(options: { visible?: boolean; animations?: boolean } = {}): Over
 function icons(): HTMLElement[] {
   const row = screen.getByLabelText('Medallas');
 
-  return Array.from(row.querySelectorAll<HTMLElement>('svg[data-badge-obtained]'));
+  return Array.from(row.querySelectorAll<HTMLElement>('[data-badge-obtained]'));
 }
 
 describe('OverlayRenderer badges row', () => {
@@ -104,7 +105,9 @@ describe('OverlayRenderer badges row', () => {
     const animated = document.querySelectorAll('.runvista-badge-earned');
 
     expect(animated).toHaveLength(1);
-    expect(animated[0]?.querySelector('svg')?.getAttribute('data-badge-obtained')).toBe('true');
+    expect(
+      animated[0]?.querySelector('[data-badge-obtained]')?.getAttribute('data-badge-obtained'),
+    ).toBe('true');
   });
 
   it('does not animate a badge that is removed or unchanged', () => {

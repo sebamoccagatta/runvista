@@ -153,6 +153,8 @@ describe('PublicObsOverlayPage', () => {
               key: 'kanto-boulder',
               name: 'Medalla Roca',
               colors: { primary: '#9e8f7a', secondary: '#5d4b3a' },
+              imageUrl:
+                'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/1.png',
               obtained: true,
             },
           ],

@@ -1,27 +1,55 @@
+import { useState } from 'react';
+
 import type { BadgeColors } from '@runvista/pokemon/badges';
 
 interface BadgeIconProps {
   colors: BadgeColors;
   obtained: boolean;
+  /** Imagen real de la medalla. Si falta o no carga, se dibuja un escudo con los colores. */
+  imageUrl?: string;
   className?: string;
 }
 
 const OUTLINE = '#1b1b1b';
 
+// Las pendientes se ven apagadas; las obtenidas, con todo su color.
+const PENDING_FILTER = 'grayscale(1) opacity(0.35)';
+
 /**
- * Icono propio de una medalla: un escudo con los colores del gimnasio.
- * No es el arte oficial; se muestra solo el icono, así que el nombre va en
- * el `aria-label` del control que lo contiene.
+ * Icono de una medalla. Usa la imagen real y, si no está disponible, un escudo
+ * vectorial propio con los colores del gimnasio. La interfaz muestra solo el icono:
+ * el nombre va en el `aria-label` del control que lo contiene.
  */
-export function BadgeIcon({ colors, obtained, className }: BadgeIconProps) {
+export function BadgeIcon({ colors, obtained, imageUrl, className }: BadgeIconProps) {
+  // Si la imagen falla, recordamos cuál para no reintentarla en cada render.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  const filter = obtained ? undefined : PENDING_FILTER;
+
+  if (imageUrl && failedUrl !== imageUrl) {
+    return (
+      <img
+        src={imageUrl}
+        alt=""
+        draggable={false}
+        decoding="async"
+        data-badge-obtained={obtained}
+        className={`${className ?? ''} object-contain`}
+        style={{ filter }}
+        onError={() => setFailedUrl(imageUrl)}
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 100 100"
       aria-hidden="true"
       focusable="false"
       data-badge-obtained={obtained}
+      data-badge-fallback="true"
       className={className}
-      style={{ filter: obtained ? undefined : 'grayscale(1) opacity(0.35)' }}
+      style={{ filter }}
     >
       <path
         d="M50 6 L88 18 L88 52 C88 74 72 88 50 96 C28 88 12 74 12 52 L12 18 Z"

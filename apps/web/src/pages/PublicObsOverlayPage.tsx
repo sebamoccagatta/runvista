@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 
+import { isBadgeImageUrl } from '@runvista/pokemon/badges';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 
 import { isOverlayLayout, type OverlayLayout } from '../runs/overlays/overlay.api';
@@ -28,6 +29,7 @@ function isOverlayBadge(value: unknown): value is OverlayBadge {
     HEX_COLOR.test(value.colors.primary) &&
     typeof value.colors.secondary === 'string' &&
     HEX_COLOR.test(value.colors.secondary) &&
+    isBadgeImageUrl(value.imageUrl) &&
     typeof value.obtained === 'boolean'
   );
 }

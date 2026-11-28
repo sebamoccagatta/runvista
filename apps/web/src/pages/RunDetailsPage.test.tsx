@@ -148,6 +148,7 @@ describe('RunDetailsPage', () => {
           name: 'Medalla Roca',
           leader: 'Brock',
           colors: { primary: '#9e8f7a', secondary: '#5d4b3a' },
+          imageUrl: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/1.png',
           levelCap: 14,
           obtained: false,
           obtainedAt: null,

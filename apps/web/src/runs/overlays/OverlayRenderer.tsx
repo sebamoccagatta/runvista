@@ -408,6 +408,7 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
               >
                 <BadgeIcon
                   colors={badge.colors}
+                  imageUrl={badge.imageUrl}
                   obtained={badge.obtained}
                   className="h-full w-auto aspect-square"
                 />
