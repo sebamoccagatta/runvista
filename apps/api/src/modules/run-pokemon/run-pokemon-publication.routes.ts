@@ -6,6 +6,8 @@ import type { RunPokemonPublicationService } from './run-pokemon-publication.ser
 
 import { overlayEventBus } from '../run-overlays/overlay-events.js';
 
+import { isTransactionConflict } from './published-team.js';
+
 const paramsSchema = z.strictObject({
   runId: z.uuid(),
 });
@@ -15,10 +17,6 @@ type PublicationOperations = Pick<RunPokemonPublicationService, 'getStatus' | 'p
 export interface RunPokemonPublicationRoutesDependencies {
   service: PublicationOperations;
   resolveActorId: (request: FastifyRequest) => string | null | Promise<string | null>;
-}
-
-function isTransactionConflict(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
 }
 
 export function createRunPokemonPublicationRoutes({

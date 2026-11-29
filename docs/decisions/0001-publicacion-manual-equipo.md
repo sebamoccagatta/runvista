@@ -1,6 +1,6 @@
 # 0001. Publicación manual del equipo en OBS
 
-- **Estado:** aceptada
+- **Estado:** reemplazada por [0002](0002-publicacion-automatica-equipo.md)
 - **Fecha:** 2026-11-26
 
 ## Contexto

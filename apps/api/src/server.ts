@@ -20,6 +20,8 @@ import { RunConfigurationService } from './modules/run-configuration/run-configu
 import { RunBadgeService } from './modules/run-badges/run-badge.service.js';
 import { RunPokemonService } from './modules/run-pokemon/run-pokemon.service.js';
 import { RunPokemonPublicationService } from './modules/run-pokemon/run-pokemon-publication.service.js';
+import { createTeamAutoPublisher } from './modules/run-pokemon/team-auto-publisher.js';
+import { overlayEventBus } from './modules/run-overlays/overlay-events.js';
 import { RunOverlayService } from './modules/run-overlays/run-overlay.service.js';
 
 function extractSessionToken(cookieHeader: string | undefined): string | null {
@@ -121,6 +123,11 @@ const app = buildApp({
   runPokemon: {
     service: runPokemon,
     resolveActorId,
+    // El equipo se publica en OBS solo, cuando cambia lo que se ve.
+    onTeamMayHaveChanged: createTeamAutoPublisher({
+      service: pokemonPublication,
+      notify: (runId, version) => overlayEventBus.publishTeam(runId, version),
+    }),
   },
 
   pokemonPublication: {
