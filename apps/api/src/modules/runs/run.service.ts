@@ -1,5 +1,7 @@
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { requireRunAction } from './run-access.js';
+
 import {
   createRunSchema,
   updateRunSchema,
@@ -37,10 +39,11 @@ export class RunService {
     });
   }
 
+  /** Runs propios y los que el actor colabora, cada uno solo en su run. */
   async list(actorId: string) {
     return this.prisma.run.findMany({
       where: {
-        ownerId: actorId,
+        OR: [{ ownerId: actorId }, { participants: { some: { userId: actorId, role: 'PLAYER' } } }],
       },
       orderBy: {
         updatedAt: 'desc',
@@ -50,11 +53,14 @@ export class RunService {
   }
 
   async getById(actorId: string, runId: string) {
-    return this.prisma.run.findFirst({
-      where: {
-        id: runId,
-        ownerId: actorId,
-      },
+    const role = await requireRunAction(this.prisma, actorId, runId, 'view');
+
+    if (!role) {
+      return null;
+    }
+
+    return this.prisma.run.findUnique({
+      where: { id: runId },
     });
   }
 

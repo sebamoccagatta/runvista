@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 
+import { requireRunAction } from '../runs/run-access.js';
+
 import { isSameTeam } from './published-team.js';
 import { publishedTeamSchema, type PublishedPokemon } from './run-pokemon-publication.schemas.js';
 
@@ -76,15 +78,9 @@ export class RunPokemonPublicationService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async getStatus(actorId: string, runId: string) {
-    const run = await this.prisma.run.findFirst({
-      where: {
-        id: runId,
-        ownerId: actorId,
-      },
-      select: { id: true },
-    });
+    const role = await requireRunAction(this.prisma, actorId, runId, 'view');
 
-    if (!run) {
+    if (!role) {
       return { found: false as const };
     }
 
@@ -106,15 +102,9 @@ export class RunPokemonPublicationService {
   /** Publica el equipo actual, haya cambiado o no. */
   async publish(actorId: string, runId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const run = await tx.run.findFirst({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        select: { id: true },
-      });
+      const role = await requireRunAction(tx, actorId, runId, 'publishTeam');
 
-      if (!run) {
+      if (!role) {
         return { found: false as const };
       }
 
@@ -133,23 +123,18 @@ export class RunPokemonPublicationService {
    */
   async publishIfChanged(actorId: string, runId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const run = await tx.run.findFirst({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        select: {
-          id: true,
-          publishedTeam: { select: { team: true } },
-        },
-      });
+      const role = await requireRunAction(tx, actorId, runId, 'publishTeam');
 
-      if (!run) {
+      if (!role) {
         return { found: false as const };
       }
 
+      const stored = await tx.runPublishedTeam.findUnique({
+        where: { runId },
+        select: { team: true },
+      });
+
       const team = await loadTeam(tx, runId);
-      const stored = run.publishedTeam;
 
       if (!stored && team.length === 0) {
         return { found: true as const, changed: false as const };

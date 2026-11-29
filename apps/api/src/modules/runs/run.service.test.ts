@@ -21,7 +21,7 @@ function createMockDatabase() {
   });
 
   const findMany = vi.fn().mockResolvedValue([]);
-  const findFirst = vi.fn().mockResolvedValue(null);
+  const findUnique = vi.fn().mockResolvedValue({ ownerId: actorId });
   const updateMany = vi.fn().mockResolvedValue({ count: 0 });
   const deleteMany = vi.fn().mockResolvedValue({ count: 0 });
 
@@ -35,9 +35,12 @@ function createMockDatabase() {
   const prisma = {
     run: {
       findMany,
-      findFirst,
+      findUnique,
       updateMany,
       deleteMany,
+    },
+    runParticipant: {
+      findUnique: vi.fn().mockResolvedValue(null),
     },
     $transaction: transaction,
   } as unknown as PrismaClient;
@@ -47,7 +50,7 @@ function createMockDatabase() {
     createRun,
     createParticipant,
     findMany,
-    findFirst,
+    findUnique,
     updateMany,
     deleteMany,
     transaction,
@@ -116,13 +119,18 @@ describe('RunService', () => {
   });
 
   describe('list', () => {
-    it('lists only runs owned by the actor', async () => {
+    it('lists the runs the actor owns or collaborates on', async () => {
       const db = createMockDatabase();
 
       await db.service.list(actorId);
 
       expect(db.findMany).toHaveBeenCalledWith({
-        where: { ownerId: actorId },
+        where: {
+          OR: [
+            { ownerId: actorId },
+            { participants: { some: { userId: actorId, role: 'PLAYER' } } },
+          ],
+        },
         orderBy: { updatedAt: 'desc' },
         take: 50,
       });
@@ -130,21 +138,24 @@ describe('RunService', () => {
   });
 
   describe('getById', () => {
-    it('filters by run ID and owner ID', async () => {
+    it('loads the run after checking the actor can view it', async () => {
       const db = createMockDatabase();
 
       await db.service.getById(actorId, runId);
 
-      expect(db.findFirst).toHaveBeenCalledWith({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
+      expect(db.findUnique).toHaveBeenCalledWith({
+        where: { id: runId },
+        select: { ownerId: true },
+      });
+      expect(db.findUnique).toHaveBeenCalledWith({
+        where: { id: runId },
       });
     });
 
     it('returns null when a run is not accessible', async () => {
       const db = createMockDatabase();
+
+      db.findUnique.mockResolvedValue(null);
 
       const result = await db.service.getById(actorId, runId);
 
@@ -157,7 +168,8 @@ describe('RunService', () => {
       const db = createMockDatabase();
 
       db.updateMany.mockResolvedValue({ count: 1 });
-      db.findFirst.mockResolvedValue({
+      // Primero el chequeo de acceso y después la lectura del run actualizado.
+      db.findUnique.mockResolvedValueOnce({ ownerId: actorId }).mockResolvedValueOnce({
         id: runId,
         title: 'Nuevo nombre',
       });
@@ -209,7 +221,7 @@ describe('RunService', () => {
       });
 
       expect(result).toBeNull();
-      expect(db.findFirst).not.toHaveBeenCalled();
+      expect(db.findUnique).not.toHaveBeenCalled();
     });
 
     it('rejects changes to ownerId', async () => {

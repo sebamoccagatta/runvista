@@ -22,14 +22,17 @@ const pokemon = {
 };
 
 function createDatabase() {
-  const findRun = vi.fn().mockResolvedValue({ id: runId });
+  const findRun = vi.fn().mockResolvedValue({ ownerId: actorId });
   const findPokemon = vi.fn().mockResolvedValue({ id: pokemonId });
   const updatePokemon = vi.fn().mockResolvedValue(pokemon);
 
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
       run: {
-        findFirst: findRun,
+        findUnique: findRun,
+      },
+      runParticipant: {
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       runPokemon: {
         findFirst: findPokemon,
@@ -64,13 +67,8 @@ describe('RunPokemonService operations', () => {
       expect(result.found).toBe(true);
 
       expect(db.findRun).toHaveBeenCalledWith({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        select: {
-          id: true,
-        },
+        where: { id: runId },
+        select: { ownerId: true },
       });
 
       expect(db.findPokemon).toHaveBeenCalledWith({

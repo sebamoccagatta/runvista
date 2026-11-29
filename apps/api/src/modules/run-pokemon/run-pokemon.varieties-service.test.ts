@@ -13,7 +13,7 @@ const pokemonId = '770e8400-e29b-41d4-a716-446655440000';
 const megaX = getPokemonVarieties(6).find((item) => item.name === 'charizard-mega-x')!;
 
 function createDatabase() {
-  const findRun = vi.fn().mockResolvedValue({ id: runId });
+  const findRun = vi.fn().mockResolvedValue({ ownerId: actorId });
 
   const findPokemon = vi.fn().mockResolvedValue({
     id: pokemonId,
@@ -35,7 +35,10 @@ function createDatabase() {
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
       run: {
-        findFirst: findRun,
+        findUnique: findRun,
+      },
+      runParticipant: {
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       runPokemon: {
         findFirst: findPokemon,
