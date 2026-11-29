@@ -35,13 +35,13 @@ export class RunService {
         },
       });
 
-      return run;
+      return { ...run, role: 'OWNER' as const };
     });
   }
 
   /** Runs propios y los que el actor colabora, cada uno solo en su run. */
   async list(actorId: string) {
-    return this.prisma.run.findMany({
+    const runs = await this.prisma.run.findMany({
       where: {
         OR: [{ ownerId: actorId }, { participants: { some: { userId: actorId, role: 'PLAYER' } } }],
       },
@@ -50,6 +50,11 @@ export class RunService {
       },
       take: 50,
     });
+
+    return runs.map((run) => ({
+      ...run,
+      role: run.ownerId === actorId ? ('OWNER' as const) : ('COLLABORATOR' as const),
+    }));
   }
 
   async getById(actorId: string, runId: string) {
@@ -59,9 +64,12 @@ export class RunService {
       return null;
     }
 
-    return this.prisma.run.findUnique({
+    const run = await this.prisma.run.findUnique({
       where: { id: runId },
     });
+
+    // El rol viaja con el run para que la pantalla muestre solo lo que corresponde.
+    return run ? { ...run, role } : null;
   }
 
   async update(actorId: string, runId: string, input: UpdateRunInput) {

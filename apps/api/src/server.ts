@@ -18,6 +18,7 @@ import { parseTwitchConfig } from './modules/auth/twitch.config.js';
 import { RunService } from './modules/runs/run.service.js';
 import { RunConfigurationService } from './modules/run-configuration/run-configuration.service.js';
 import { RunBadgeService } from './modules/run-badges/run-badge.service.js';
+import { RunCollaboratorService } from './modules/run-collaborators/run-collaborator.service.js';
 import { RunPokemonService } from './modules/run-pokemon/run-pokemon.service.js';
 import { RunPokemonPublicationService } from './modules/run-pokemon/run-pokemon-publication.service.js';
 import { createTeamAutoPublisher } from './modules/run-pokemon/team-auto-publisher.js';
@@ -82,6 +83,7 @@ const loginService = new AuthLoginService(twitchAuth, authUsers, sessions);
 const runs = new RunService(prisma);
 const runConfiguration = new RunConfigurationService(prisma);
 const runBadges = new RunBadgeService(prisma);
+const runCollaborators = new RunCollaboratorService(prisma);
 const runPokemon = new RunPokemonService(prisma);
 const pokemonPublication = new RunPokemonPublicationService(prisma);
 const runOverlays = new RunOverlayService(prisma);
@@ -117,6 +119,11 @@ const app = buildApp({
 
   runBadges: {
     service: runBadges,
+    resolveActorId,
+  },
+
+  runCollaborators: {
+    service: runCollaborators,
     resolveActorId,
   },
 

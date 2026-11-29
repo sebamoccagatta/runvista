@@ -45,6 +45,9 @@ model User {
 
   ownedRuns      Run[]            @relation("RunOwner")
   participations RunParticipant[]
+
+  createdInvitations  RunInvitation[] @relation("InvitationCreator")
+  acceptedInvitations RunInvitation[] @relation("InvitationAcceptor")
 }
 
 model Run {
@@ -62,6 +65,7 @@ model Run {
   overlays      RunOverlay[]
   publishedTeam RunPublishedTeam?
   badges        RunBadge[]
+  invitations   RunInvitation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -124,6 +128,32 @@ model RunBadge {
 
   @@unique([runId, badgeKey])
   @@index([runId])
+}
+
+// Invitación de un solo uso para colaborar en un run. El enlace es un secreto: aquí
+// solo se guarda su hash, nunca el valor que se comparte.
+model RunInvitation {
+  id String @id @default(uuid()) @db.Uuid
+
+  runId String @db.Uuid
+  run   Run    @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  createdById String @db.Uuid
+  createdBy   User   @relation("InvitationCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  tokenHash String   @unique @db.VarChar(64)
+  expiresAt DateTime
+
+  usedAt   DateTime?
+  usedById String?   @db.Uuid
+  usedBy   User?     @relation("InvitationAcceptor", fields: [usedById], references: [id], onDelete: SetNull)
+
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([runId])
+  @@index([expiresAt])
 }
 
 model RunParticipant {

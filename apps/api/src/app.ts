@@ -15,6 +15,11 @@ import {
 } from './modules/run-badges/run-badge.routes.js';
 
 import {
+  createRunCollaboratorRoutes,
+  type RunCollaboratorRoutesDependencies,
+} from './modules/run-collaborators/run-collaborator.routes.js';
+
+import {
   createRunPokemonRoutes,
   type RunPokemonRoutesDependencies,
 } from './modules/run-pokemon/run-pokemon.routes.js';
@@ -40,6 +45,7 @@ export interface BuildAppOptions {
   runs?: RunRoutesDependencies;
   runConfiguration?: RunConfigurationRoutesDependencies;
   runBadges?: RunBadgeRoutesDependencies;
+  runCollaborators?: RunCollaboratorRoutesDependencies;
   runPokemon?: RunPokemonRoutesDependencies;
   pokemonPublication?: RunPokemonPublicationRoutesDependencies;
   runOverlays?: RunOverlayRoutesDependencies;
@@ -49,8 +55,12 @@ export interface BuildAppOptions {
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// Las invitaciones se aceptan con una escritura fuera de /api/runs: también necesitan
+// la verificación de origen.
 function isRunRoute(path: string): boolean {
-  return path === '/api/runs' || path.startsWith('/api/runs/');
+  return (
+    path === '/api/runs' || path.startsWith('/api/runs/') || path.startsWith('/api/invitations/')
+  );
 }
 
 function safeLogPath(url: string): string {
@@ -58,6 +68,11 @@ function safeLogPath(url: string): string {
 
   if (path.startsWith('/api/obs/overlays/')) {
     return '/api/obs/overlays/[REDACTED]';
+  }
+
+  // El enlace de invitación es un secreto de un solo uso: no se registra.
+  if (path.startsWith('/api/invitations/')) {
+    return '/api/invitations/[REDACTED]';
   }
 
   return path;
@@ -89,6 +104,7 @@ export function buildApp(options: BuildAppOptions = {}) {
       !options.runs &&
       !options.runConfiguration &&
       !options.runBadges &&
+      !options.runCollaborators &&
       !options.runPokemon &&
       !options.pokemonPublication &&
       !options.runOverlays &&
@@ -131,6 +147,10 @@ export function buildApp(options: BuildAppOptions = {}) {
 
   if (options.runBadges) {
     app.register(createRunBadgeRoutes(options.runBadges));
+  }
+
+  if (options.runCollaborators) {
+    app.register(createRunCollaboratorRoutes(options.runCollaborators));
   }
 
   if (options.runPokemon) {
