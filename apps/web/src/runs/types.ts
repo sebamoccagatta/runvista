@@ -2,6 +2,9 @@ export const RUN_STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED', 'ABANDONE
 
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
+/** Rol de quien consulta dentro de ese run. El acceso se concede por run. */
+export type RunRole = 'OWNER' | 'COLLABORATOR';
+
 export interface Run {
   id: string;
   title: string;
@@ -10,6 +13,12 @@ export interface Run {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  /** Lo envía la API. Si falta (respuestas viejas), se trata como dueño. */
+  role?: RunRole;
+}
+
+export function getRunRole(run: Pick<Run, 'role'>): RunRole {
+  return run.role ?? 'OWNER';
 }
 
 export interface CreateRunInput {

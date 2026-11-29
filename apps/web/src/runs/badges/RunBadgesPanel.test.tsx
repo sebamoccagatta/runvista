@@ -56,6 +56,17 @@ describe('RunBadgesPanel', () => {
     ).toBeTruthy();
   });
 
+  it('does not ask a collaborator to open a configuration they cannot reach', async () => {
+    vi.mocked(getRunBadges).mockResolvedValue({ configured: false, badges: [] });
+
+    render(<RunBadgesPanel runId={runId} isOwner={false} />);
+
+    expect(
+      await screen.findByText(/El dueño de la partida todavía no eligió el juego/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Elegí el juego de la partida en la configuración/)).toBeNull();
+  });
+
   it('says when the game has no badges yet', async () => {
     vi.mocked(getRunBadges).mockResolvedValue(configured([]));
 

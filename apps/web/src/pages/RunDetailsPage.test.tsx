@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { getRun, RunApiError } from '../runs/api/runs.api';
 import { getRunBadges } from '../runs/badges/badges.api';
+import { leaveRun } from '../runs/collaborators/collaborators.api';
 
 import type { Run } from '../runs/types';
 
@@ -57,6 +58,18 @@ vi.mock('../runs/pokemon/RunPokemonPanel', () => ({
 vi.mock('../runs/badges/badges.api', () => ({
   getRunBadges: vi.fn(),
   setRunBadge: vi.fn(),
+}));
+
+vi.mock('../runs/collaborators/CollaboratorsPanel', () => ({
+  CollaboratorsPanel: () => (
+    <section>
+      <h3>Colaboradores</h3>
+    </section>
+  ),
+}));
+
+vi.mock('../runs/collaborators/collaborators.api', () => ({
+  leaveRun: vi.fn(),
 }));
 
 const run: Run = {
@@ -298,5 +311,81 @@ describe('RunDetailsPage', () => {
     );
 
     expect(await screen.findByText('Dashboard de prueba')).toBeDefined();
+  });
+});
+
+describe('RunDetailsPage by role', () => {
+  const collaboratorRun: Run = { ...run, role: 'COLLABORATOR' };
+
+  it('gives the owner every panel', async () => {
+    renderDetails();
+
+    await screen.findByRole('heading', { name: 'Pokémon Y' });
+
+    expect(screen.getByRole('heading', { name: 'Configuración' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Colaboradores' })).toBeDefined();
+    expect(screen.getByRole('link', { name: /Administrar overlays/ })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Capturas' })).toBeDefined();
+    expect(screen.queryByText('Colaborás en esta partida')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Salir de esta partida' })).toBeNull();
+  });
+
+  it('shows a collaborator only what they can use', async () => {
+    vi.mocked(getRun).mockResolvedValue(collaboratorRun);
+
+    renderDetails();
+
+    await screen.findByRole('heading', { name: 'Pokémon Y' });
+
+    expect(screen.getByText('Colaborás en esta partida')).toBeDefined();
+    expect(screen.getByText(/Acá podés registrar Pokémon y marcar medallas/)).toBeDefined();
+
+    expect(screen.queryByRole('heading', { name: 'Configuración' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Colaboradores' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Administrar overlays/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Capturas' })).toBeNull();
+
+    expect(screen.getByRole('region', { name: 'Panel Pokémon' })).toBeDefined();
+  });
+
+  it('lets a collaborator leave, and goes back to their runs', async () => {
+    vi.mocked(getRun).mockResolvedValue(collaboratorRun);
+    vi.mocked(leaveRun).mockResolvedValue(undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    renderDetails();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Salir de esta partida' }));
+
+    expect(await screen.findByText('Dashboard de prueba')).toBeDefined();
+    expect(leaveRun).toHaveBeenCalledWith(run.id);
+  });
+
+  it('does not leave unless the collaborator confirms', async () => {
+    vi.mocked(getRun).mockResolvedValue(collaboratorRun);
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    renderDetails();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Salir de esta partida' }));
+
+    expect(leaveRun).not.toHaveBeenCalled();
+    expect(screen.queryByText('Dashboard de prueba')).toBeNull();
+  });
+
+  it('tells the collaborator when leaving fails and stays on the run', async () => {
+    vi.mocked(getRun).mockResolvedValue(collaboratorRun);
+    vi.mocked(leaveRun).mockRejectedValue(new Error('network'));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    renderDetails();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Salir de esta partida' }));
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'No pudimos sacarte de la partida. Intentá nuevamente.',
+    );
+    expect(screen.getByRole('button', { name: 'Salir de esta partida' })).toBeDefined();
   });
 });
