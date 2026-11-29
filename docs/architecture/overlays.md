@@ -16,7 +16,7 @@ Este documento describe cómo funcionan los overlays de Runvista, desde el edito
 
 ## Publicación del equipo
 
-El equipo se publica solo. Después de agregar, editar o mover un Pokémon, la API compara el equipo actual con el último snapshot de `RunPublishedTeam`. Si lo visible cambió, guarda un snapshot nuevo, incrementa `version` y emite `team-published`. Si no cambió, no hace nada. Ver [0002](../decisions/0002-publicacion-automatica-equipo.md).
+El equipo se publica solo. Después de agregar, editar o mover un Pokémon, ya sea el dueño o un colaborador (ver [0003](../decisions/0003-colaboradores-por-run.md)), la API compara el equipo actual con el último snapshot de `RunPublishedTeam`. Si lo visible cambió, guarda un snapshot nuevo, incrementa `version` y emite `team-published`. Si no cambió, no hace nada. Ver [0002](../decisions/0002-publicacion-automatica-equipo.md).
 
 La comparación mira lo que se dibuja: espacio, especie, forma, apodo, nivel, brillo y ball. Un fallo al publicar no afecta a la acción del usuario, y los choques de transacción se reintentan hasta tres veces. `POST /api/runs/:runId/pokemon/publish` sigue disponible para forzar una publicación.
 
