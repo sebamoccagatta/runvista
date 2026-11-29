@@ -8,6 +8,8 @@ import {
   updateRunPokemonSchema,
 } from './run-pokemon.schemas.js';
 
+import type { TeamAutoPublisher } from './team-auto-publisher.js';
+
 import {
   InvalidPokemonVarietyError,
   TeamSlotOccupiedError,
@@ -19,13 +21,32 @@ type PokemonOperations = Pick<RunPokemonService, 'list' | 'create' | 'update' | 
 export interface RunPokemonRoutesDependencies {
   service: PokemonOperations;
   resolveActorId: (request: FastifyRequest) => string | null | Promise<string | null>;
+  /**
+   * Se llama después de cada cambio que puede alterar el equipo. Publica en OBS solo
+   * si lo visible cambió. Sin esta dependencia, el equipo no se publica solo.
+   */
+  onTeamMayHaveChanged?: TeamAutoPublisher;
 }
 
 export function createRunPokemonRoutes({
   service,
   resolveActorId,
+  onTeamMayHaveChanged,
 }: RunPokemonRoutesDependencies): FastifyPluginAsync {
   return async function runPokemonRoutes(app) {
+    // Un fallo al publicar no debe romper la acción del usuario: el cambio ya se guardó.
+    async function syncOverlay(request: FastifyRequest, runId: string) {
+      if (!onTeamMayHaveChanged) {
+        return;
+      }
+
+      try {
+        await onTeamMayHaveChanged(request.actorId!, runId);
+      } catch (error) {
+        request.log.error({ err: error }, 'Automatic team publication failed');
+      }
+    }
+
     app.addHook('preHandler', async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
 
@@ -87,6 +108,8 @@ export function createRunPokemonRoutes({
           });
         }
 
+        await syncOverlay(request, params.data.runId);
+
         return reply.code(201).send({
           pokemon: result.pokemon,
         });
@@ -129,6 +152,8 @@ export function createRunPokemonRoutes({
             error: 'POKEMON_NOT_FOUND',
           });
         }
+
+        await syncOverlay(request, params.data.runId);
 
         return reply.code(200).send({
           pokemon: result.pokemon,
@@ -173,6 +198,8 @@ export function createRunPokemonRoutes({
             error: 'POKEMON_NOT_FOUND',
           });
         }
+
+        await syncOverlay(request, params.data.runId);
 
         return reply.code(200).send({
           pokemon: result.pokemon,

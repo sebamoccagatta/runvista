@@ -8,6 +8,7 @@ Este documento describe cómo funcionan los overlays de Runvista, desde el edito
 | --------------------------------- | --------------------------------------------------------------------------- |
 | `RunOverlay` (Prisma)             | Diseño del overlay: nombre, `layout` (lienzo 1920×1080) y credenciales OBS. |
 | `RunPublishedTeam` (Prisma)       | Snapshot publicado del equipo, uno por partida.                             |
+| `RunBadge` (Prisma)               | Medallas obtenidas del run. Se leen en vivo, sin snapshot.                  |
 | `overlayEventBus`                 | Coordina los eventos SSE en memoria, por partida.                           |
 | `/api/obs/overlays/:token`        | Devuelve el diseño y el equipo publicado. Sin sesión.                       |
 | `/api/obs/overlays/:token/events` | Stream SSE de cambios para ese overlay.                                     |
@@ -15,13 +16,16 @@ Este documento describe cómo funcionan los overlays de Runvista, desde el edito
 
 ## Publicación del equipo
 
-Modificar un Pokémon **no** actualiza OBS. Solo la acción explícita **Actualizar OBS** guarda un nuevo snapshot en `RunPublishedTeam` e incrementa `version`. Ver [0001](../decisions/0001-publicacion-manual-equipo.md).
+El equipo se publica solo. Después de agregar, editar o mover un Pokémon, la API compara el equipo actual con el último snapshot de `RunPublishedTeam`. Si lo visible cambió, guarda un snapshot nuevo, incrementa `version` y emite `team-published`. Si no cambió, no hace nada. Ver [0002](../decisions/0002-publicacion-automatica-equipo.md).
+
+La comparación mira lo que se dibuja: espacio, especie, forma, apodo, nivel, brillo y ball. Un fallo al publicar no afecta a la acción del usuario, y los choques de transacción se reintentan hasta tres veces. `POST /api/runs/:runId/pokemon/publish` sigue disponible para forzar una publicación.
 
 Consecuencias verificadas por pruebas de integración:
 
-- Antes de la primera publicación, OBS no muestra Pokémon activos.
+- Mientras el equipo esté vacío y nunca se haya publicado, OBS no muestra Pokémon.
 - Varios overlays de una partida comparten el mismo snapshot.
-- Editar o mover Pokémon no altera el snapshot.
+- Editar un Pokémon de la caja no altera el snapshot ni sube la versión.
+- Dos cambios simultáneos publican una sola vez.
 - El snapshot sobrevive a reinicios y se elimina con la partida.
 
 ## Credenciales OBS
@@ -35,7 +39,8 @@ Consecuencias verificadas por pruebas de integración:
 1. OBS abre `/events`. El servidor valida el acceso dos veces: antes y después de suscribirse, para reducir la ventana de una revocación concurrente.
 2. El servidor envía `retry` (10 s) y el evento `connected`.
 3. Eventos posibles:
-   - `team-published`: el cliente vuelve a pedir el snapshot.
+   - `team-published`: el cliente vuelve a pedir los datos del overlay.
+   - `badges-changed`: cambiaron las medallas del run o el juego que las define. El cliente vuelve a pedir los datos.
    - `access-revoked` y `run-deleted`: el cliente borra el contenido y cierra la conexión.
    - `server-shutdown`: el cliente cierra la conexión.
 4. Un heartbeat cada 25 s mantiene viva la conexión.

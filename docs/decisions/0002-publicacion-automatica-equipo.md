@@ -1,0 +1,35 @@
+# 0002. Publicación automática del equipo en OBS
+
+- **Estado:** aceptada
+- **Fecha:** 2026-11-28
+- **Reemplaza a:** [0001](0001-publicacion-manual-equipo.md)
+
+## Contexto
+
+La decisión 0001 exigía pulsar **Actualizar OBS** después de cada cambio del equipo, para que el público no viera estados intermedios. En la práctica fue incómodo: había que acordarse de publicar, y el equipo en pantalla quedaba desactualizado si el streamer se olvidaba.
+
+## Decisión
+
+El equipo se publica solo, al instante, cada vez que cambia lo que se ve en el overlay.
+
+- Después de agregar, editar o mover un Pokémon, la API compara el equipo actual con el último snapshot publicado. Si coinciden (mismos Pokémon en los mismos espacios, con el mismo apodo, nivel, forma, brillo y ball), no publica nada y no sube la versión.
+- Los cambios en Pokémon de la caja no publican, porque no alteran el equipo.
+- Si hay diferencia, guarda un snapshot nuevo, incrementa `version` y avisa por SSE (`team-published`).
+- Un fallo al publicar no afecta a la acción del usuario: el cambio ya se guardó y el error se registra.
+- Si dos cambios llegan a la vez y chocan en la transacción serializable, se reintenta hasta tres veces.
+- El botón **Actualizar OBS** se quitó. `POST /api/runs/:runId/pokemon/publish` sigue disponible y fuerza una publicación.
+
+## Alternativas descartadas
+
+- **Esperar unos segundos desde el último cambio (debounce):** evitaría mostrar estados intermedios, pero OBS reaccionaría con demora y habría que mantener un temporizador por partida en el servidor.
+- **Publicar en cada cambio sin comparar:** generaría versiones y tráfico SSE sin ningún cambio visible.
+- **Mantener un botón de respaldo:** más opciones en pantalla para un caso que no se da: la publicación ya es automática.
+
+## Consecuencias
+
+- Un cambio en dos pasos (por ejemplo, sacar un Pokémon del equipo y poner otro) publica dos veces. Con las animaciones del overlay se ve como una salida y una entrada.
+- El público ve los cambios en el momento, incluidos los de nivel. Si el streamer quiere preparar un equipo sin mostrarlo, debe hacerlo en la caja.
+- La versión solo sube cuando cambia lo visible.
+- Las medallas siguen un modelo distinto y complementario: se leen en vivo, sin snapshot (ver [overlays](../architecture/overlays.md)).
+
+Detalles de la implementación en [overlays](../architecture/overlays.md).

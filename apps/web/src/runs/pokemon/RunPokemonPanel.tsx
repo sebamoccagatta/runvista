@@ -15,7 +15,7 @@ import {
   type RunPokemon,
 } from './pokemon.api';
 
-import { PokemonPublicationControls } from './PokemonPublicationControls';
+import { ObsAutoUpdateNotice } from './ObsAutoUpdateNotice';
 
 interface RunPokemonPanelProps {
   runId: string;
@@ -381,10 +381,7 @@ function RunPokemonPanelContent({ runId, onPokemonChange }: RunPokemonPanelProps
           </span>
         </div>
 
-        <PokemonPublicationControls
-          runId={runId}
-          disabled={movingId !== null || editingId !== null}
-        />
+        <ObsAutoUpdateNotice />
 
         <div className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-3 lg:gap-4">
           {TEAM_SLOTS.map((slot) => {
