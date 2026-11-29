@@ -237,10 +237,13 @@ const JOHTO_GOLD_SILVER_CRYSTAL = [
   ['johto-rising', 'Clair', 40],
 ] as const satisfies readonly BadgeEntry[];
 
+// El Electabuzz de Surge es de nivel 46 en los tres juegos (PokémonDB en Oro/Plata y en
+// Cristal; además Bulbapedia, StrategyWiki y Giant Bomb para Cristal). Serebii lo da
+// como 45 y es la excepción.
 const KANTO_GOLD_SILVER_CRYSTAL = [
   ['kanto-soul', 'Janine', 39],
   ['kanto-boulder', 'Brock', 44],
-  ['kanto-thunder', SURGE, 45],
+  ['kanto-thunder', SURGE, 46],
   ['kanto-rainbow', 'Erika', 46],
   ['kanto-cascade', 'Misty', 47],
   ['kanto-marsh', 'Sabrina', 48],

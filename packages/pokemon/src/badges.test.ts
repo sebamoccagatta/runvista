@@ -124,16 +124,25 @@ describe('level caps per game', () => {
     const kanto = caps('gold').slice(8);
 
     expect(kanto).toEqual([...kanto].sort((a, b) => a - b));
-    expect(kanto.at(-1)).toBe(58);
+    expect(kanto).toEqual([39, 44, 46, 46, 47, 48, 50, 58]);
     expect(leaders('gold').slice(8)).toContain('Janine');
     expect(leaders('gold').slice(8)).toContain('Blue');
+  });
+
+  it('shares the same caps across Gold, Silver and Crystal', () => {
     expect(caps('silver')).toEqual(caps('gold'));
     expect(caps('crystal')).toEqual(caps('gold'));
   });
 
+  it('gives Lt. Surge a level 46 cap in Gold, Silver and Crystal', () => {
+    for (const gameId of ['gold', 'silver', 'crystal']) {
+      expect(getGameBadge(gameId, 'kanto-thunder')?.levelCap, gameId).toBe(46);
+    }
+  });
+
   it('raises the Johto and Kanto caps in HeartGold and SoulSilver', () => {
     expect(caps('heartgold').slice(0, 8)).toEqual([13, 17, 19, 25, 31, 35, 34, 41]);
-    expect(caps('heartgold').at(-1)).toBe(60);
+    expect(caps('heartgold').slice(8)).toEqual([50, 53, 54, 54, 55, 56, 59, 60]);
     expect(caps('soulsilver')).toEqual(caps('heartgold'));
   });
 
