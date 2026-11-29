@@ -128,7 +128,35 @@ describe('level caps per game', () => {
     expect(leaders('gold').slice(8)).toContain('Janine');
     expect(leaders('gold').slice(8)).toContain('Blue');
     expect(caps('silver')).toEqual(caps('gold'));
-    expect(caps('crystal')).toEqual(caps('gold'));
+  });
+
+  it('gives Crystal the same Johto caps as Gold and Silver', () => {
+    expect(caps('crystal').slice(0, 8)).toEqual(caps('gold').slice(0, 8));
+  });
+
+  it('gives Lt. Surge a level 46 cap in Crystal and 45 in Gold and Silver', () => {
+    const surge = (gameId: string) => getGameBadge(gameId, 'kanto-thunder')?.levelCap;
+
+    expect(surge('crystal')).toBe(46);
+    expect(surge('gold')).toBe(45);
+    expect(surge('silver')).toBe(45);
+  });
+
+  it('keeps every other Kanto cap in Crystal equal to Gold and Silver', () => {
+    const others = (gameId: string) =>
+      getGameBadges(gameId)
+        .slice(8)
+        .filter((badge) => badge.key !== 'kanto-thunder')
+        .map((badge) => badge.levelCap);
+
+    expect(others('crystal')).toEqual(others('gold'));
+  });
+
+  it('keeps the Kanto badges of Crystal from lowest to highest cap', () => {
+    const kanto = caps('crystal').slice(8);
+
+    expect(kanto).toEqual([...kanto].sort((a, b) => a - b));
+    expect(kanto).toEqual([39, 44, 46, 46, 47, 48, 50, 58]);
   });
 
   it('raises the Johto and Kanto caps in HeartGold and SoulSilver', () => {

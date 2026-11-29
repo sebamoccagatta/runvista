@@ -237,10 +237,25 @@ const JOHTO_GOLD_SILVER_CRYSTAL = [
   ['johto-rising', 'Clair', 40],
 ] as const satisfies readonly BadgeEntry[];
 
-const KANTO_GOLD_SILVER_CRYSTAL = [
+// Oro y Plata: el Electabuzz de Surge figura con nivel 45 en Serebii. No se pudo
+// confirmar con otra fuente, a diferencia de Cristal.
+const KANTO_GOLD_SILVER = [
   ['kanto-soul', 'Janine', 39],
   ['kanto-boulder', 'Brock', 44],
   ['kanto-thunder', SURGE, 45],
+  ['kanto-rainbow', 'Erika', 46],
+  ['kanto-cascade', 'Misty', 47],
+  ['kanto-marsh', 'Sabrina', 48],
+  ['kanto-volcano', 'Blaine', 50],
+  ['kanto-earth', 'Blue', 58],
+] as const satisfies readonly BadgeEntry[];
+
+// Cristal: el Electabuzz de Surge es de nivel 46 (PokémonDB, Bulbapedia, StrategyWiki
+// y Giant Bomb). Serebii lo da como 45, y es la excepción.
+const KANTO_CRYSTAL = [
+  ['kanto-soul', 'Janine', 39],
+  ['kanto-boulder', 'Brock', 44],
+  ['kanto-thunder', SURGE, 46],
   ['kanto-rainbow', 'Erika', 46],
   ['kanto-cascade', 'Misty', 47],
   ['kanto-marsh', 'Sabrina', 48],
@@ -411,10 +426,12 @@ const PALDEA_SCARLET_VIOLET = defineGame([
   ['paldea-ice', 'Grusha', 48],
 ]);
 
-const JOHTO_AND_KANTO_GSC = defineGame([
+const JOHTO_AND_KANTO_GOLD_SILVER = defineGame([
   ...JOHTO_GOLD_SILVER_CRYSTAL,
-  ...KANTO_GOLD_SILVER_CRYSTAL,
+  ...KANTO_GOLD_SILVER,
 ]);
+
+const JOHTO_AND_KANTO_CRYSTAL = defineGame([...JOHTO_GOLD_SILVER_CRYSTAL, ...KANTO_CRYSTAL]);
 
 const JOHTO_AND_KANTO_HGSS = defineGame([
   ...JOHTO_HEARTGOLD_SOULSILVER,
@@ -428,9 +445,9 @@ const BADGES_BY_GAME: Readonly<Record<string, readonly GameBadge[]>> = Object.fr
   yellow: KANTO_YELLOW,
 
   // Generación II
-  gold: JOHTO_AND_KANTO_GSC,
-  silver: JOHTO_AND_KANTO_GSC,
-  crystal: JOHTO_AND_KANTO_GSC,
+  gold: JOHTO_AND_KANTO_GOLD_SILVER,
+  silver: JOHTO_AND_KANTO_GOLD_SILVER,
+  crystal: JOHTO_AND_KANTO_CRYSTAL,
 
   // Generación III
   ruby: HOENN_RUBY_SAPPHIRE,
