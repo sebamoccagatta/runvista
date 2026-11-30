@@ -5,7 +5,7 @@ import {
   type OverlayLayout,
 } from '@runvista/overlay-engine';
 
-import { RunApiError } from '../api/runs.api';
+import { RATE_LIMITED_MESSAGE, RunApiError, readErrorCode } from '../api/runs.api';
 
 export { createDefaultOverlayLayout };
 
@@ -53,7 +53,11 @@ async function request(path: string, options: RequestInit = {}): Promise<unknown
   });
 
   if (!response.ok) {
-    throw new RunApiError(`HTTP ${response.status}`, response.status);
+    throw new RunApiError(
+      `HTTP ${response.status}`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   if (response.status === 204) {
@@ -137,7 +141,11 @@ export function getOverlayErrorMessage(error: unknown): string {
       case 404:
         return 'La partida o el diseño ya no está disponible.';
       case 409:
-        return 'Ya existe un diseño con ese nombre en esta partida.';
+        return error.code === 'QUOTA_EXCEEDED'
+          ? 'Esta partida llegó al máximo de diseños de overlay.'
+          : 'Ya existe un diseño con ese nombre en esta partida.';
+      case 429:
+        return RATE_LIMITED_MESSAGE;
     }
   }
 

@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
+import { streamConnectionLimiter } from '../../security/connection-limit.js';
 import { isValidOverlayToken } from './overlay-token.js';
 import { overlayEventBus } from './overlay-events.js';
 import type { RunOverlayService } from './run-overlay.service.js';
@@ -200,6 +201,22 @@ export function createPublicObsOverlayRoutes({
           error: 'OVERLAY_CONNECTION_LIMIT',
         });
       }
+
+      // Tope por IP y por overlay, para que una sola persona no ocupe el cupo de todos.
+      const releaseConnection = streamConnectionLimiter.tryAcquire([
+        [`ip:${request.ip}`, OVERLAY_STREAM_CONFIG.maxConnectionsPerIp],
+        [`overlay:${access.overlayId}`, OVERLAY_STREAM_CONFIG.maxConnectionsPerOverlay],
+      ]);
+
+      if (!releaseConnection) {
+        reply.header('Retry-After', String(OVERLAY_STREAM_CONFIG.retryAfterSeconds));
+
+        return reply.code(429).send({
+          error: 'OVERLAY_CONNECTION_LIMIT',
+        });
+      }
+
+      reply.raw.once('close', releaseConnection);
 
       reply.hijack();
 

@@ -1,5 +1,7 @@
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
+
 import { requireRunAction } from './run-access.js';
 
 import {
@@ -16,6 +18,12 @@ export class RunService {
     const data = createRunSchema.parse(input);
 
     return this.prisma.$transaction(async (tx) => {
+      const owned = await tx.run.count({ where: { ownerId: actorId } });
+
+      if (owned >= QUOTAS.runsPerUser) {
+        throw new QuotaExceededError('RUNS', QUOTAS.runsPerUser);
+      }
+
       const run = await tx.run.create({
         data: {
           title: data.title,

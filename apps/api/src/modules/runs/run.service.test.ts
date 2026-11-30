@@ -28,7 +28,7 @@ function createMockDatabase() {
 
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
-      run: { create: createRun },
+      run: { create: createRun, count: vi.fn().mockResolvedValue(0) },
       runParticipant: { create: createParticipant },
     }),
   );

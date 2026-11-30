@@ -8,13 +8,34 @@ import {
 
 export class RunApiError extends Error {
   readonly status: number;
+  /** Código de error de la API (por ejemplo `QUOTA_EXCEEDED`), si la respuesta lo trae. */
+  readonly code: string | null | undefined;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string | null) {
     super(message);
     this.name = 'RunApiError';
     this.status = status;
+    this.code = code;
   }
 }
+
+/** Lee el código de error de una respuesta fallida. Nunca lanza: sin cuerpo, devuelve undefined. */
+export async function readErrorCode(response: Response): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+
+    if (typeof body === 'object' && body !== null && 'error' in body) {
+      return typeof body.error === 'string' ? body.error : undefined;
+    }
+  } catch {
+    // Sin cuerpo JSON, el estado HTTP alcanza.
+  }
+
+  return undefined;
+}
+
+export const RATE_LIMITED_MESSAGE =
+  'Hiciste demasiadas solicitudes seguidas. Esperá un momento e intentá nuevamente.';
 
 function isRunStatus(value: unknown): value is RunStatus {
   return RUN_STATUSES.some((status) => status === value);
@@ -47,7 +68,11 @@ async function request(path: string, options: RequestInit = {}): Promise<unknown
   });
 
   if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
+    throw new RunApiError(
+      `La API respondió con HTTP ${response.status}`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   if (response.status === 204) {
@@ -136,6 +161,14 @@ export function getRunErrorMessage(
 
     if (error.status === 404) {
       return 'La partida ya no existe o no está disponible.';
+    }
+
+    if (error.status === 409 && error.code === 'QUOTA_EXCEEDED') {
+      return 'Llegaste al máximo de partidas. Eliminá alguna para crear otra.';
+    }
+
+    if (error.status === 429) {
+      return RATE_LIMITED_MESSAGE;
     }
   }
 

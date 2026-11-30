@@ -7,6 +7,38 @@ export interface ServerSecurityEnvironment {
   NODE_ENV?: string;
   FRONTEND_ORIGIN?: string;
   PORT?: string;
+  TRUST_PROXY?: string;
+}
+
+const MAX_TRUSTED_PROXIES = 5;
+
+/**
+ * Cuántos proxies de confianza hay delante de la API (`TRUST_PROXY`). De esto depende la
+ * IP que ven el rate limiting y los cupos de conexión: si se declara de menos, todos los
+ * clientes comparten la IP del proxy; si se declara de más, un cliente puede falsificar
+ * su IP con `X-Forwarded-For`.
+ *
+ * En producción es obligatorio declararlo (`0` si la API recibe tráfico directo), para que
+ * no quede un valor equivocado por omisión.
+ */
+export function resolveTrustProxy(env: ServerSecurityEnvironment): number {
+  const raw = env.TRUST_PROXY?.trim();
+
+  if (raw === undefined || raw === '') {
+    if (env.NODE_ENV === 'production') {
+      throw new Error(
+        'TRUST_PROXY is required in production: number of proxies in front of the API (0 if none)',
+      );
+    }
+
+    return 0;
+  }
+
+  if (!/^\d+$/.test(raw) || Number(raw) > MAX_TRUSTED_PROXIES) {
+    throw new Error(`TRUST_PROXY must be an integer between 0 and ${MAX_TRUSTED_PROXIES}`);
+  }
+
+  return Number(raw);
 }
 
 function parseOrigin(value: string): URL {

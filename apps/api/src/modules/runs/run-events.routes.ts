@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { z } from 'zod';
 
+import { streamConnectionLimiter } from '../../security/connection-limit.js';
 import { overlayEventBus } from '../run-overlays/overlay-events.js';
 import { createOverlayStream } from '../run-overlays/overlay-stream.js';
 import { OVERLAY_STREAM_CONFIG } from '../run-overlays/overlay-stream.config.js';
@@ -65,6 +66,22 @@ export function createRunEventsRoutes({
           error: 'RUN_EVENTS_CONNECTION_LIMIT',
         });
       }
+
+      // Tope por usuario y por IP, para que una sola cuenta no ocupe el cupo de todos.
+      const releaseConnection = streamConnectionLimiter.tryAcquire([
+        [`ip:${request.ip}`, OVERLAY_STREAM_CONFIG.maxConnectionsPerIp],
+        [`member:${actorId}`, OVERLAY_STREAM_CONFIG.maxMemberConnectionsPerUser],
+      ]);
+
+      if (!releaseConnection) {
+        reply.header('Retry-After', String(OVERLAY_STREAM_CONFIG.retryAfterSeconds));
+
+        return reply.code(429).send({
+          error: 'RUN_EVENTS_CONNECTION_LIMIT',
+        });
+      }
+
+      reply.raw.once('close', releaseConnection);
 
       reply.hijack();
 
