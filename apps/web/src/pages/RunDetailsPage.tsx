@@ -5,6 +5,7 @@ import { Badge, Card } from '@runvista/ui';
 
 import { getRun, RunApiError } from '../runs/api/runs.api';
 import { RunBadgesPanel } from '../runs/badges/RunBadgesPanel';
+import { useRunLiveUpdates } from '../runs/live/use-run-live-updates';
 import { getHighestTeamLevel } from '../runs/badges/team-level';
 import { CollaboratorsPanel } from '../runs/collaborators/CollaboratorsPanel';
 import { leaveRun } from '../runs/collaborators/collaborators.api';
@@ -138,6 +139,11 @@ export function RunDetailsPage() {
     setDetail({ status: 'loading' });
     setRetryCount((current) => current + 1);
   }
+
+  // Canal en vivo: si otra persona cambia los Pokémon o las medallas, esta página se
+  // entera sola. Si le quitan el acceso o se borra la partida, se vuelve a pedir el run
+  // y la página muestra que ya no está disponible.
+  const live = useRunLiveUpdates(detail.status === 'ready' ? id : undefined, handleRetry);
 
   // Un colaborador no ve la configuración, los overlays ni la gestión de colaboradores.
   // La API ya los rechaza: esto solo evita mostrar lo que no puede usar.
@@ -312,6 +318,7 @@ export function RunDetailsPage() {
                 runId={detail.run.id}
                 highestTeamLevel={getHighestTeamLevel(team)}
                 isOwner={isOwner}
+                refreshKey={live.badges}
               />
 
               {isOwner ? (
@@ -405,7 +412,11 @@ export function RunDetailsPage() {
           </section>
 
           <div className="border-t border-white/10 pt-8">
-            <RunPokemonPanel runId={detail.run.id} onPokemonChange={setTeam} />
+            <RunPokemonPanel
+              runId={detail.run.id}
+              onPokemonChange={setTeam}
+              refreshKey={live.pokemon}
+            />
           </div>
         </div>
       )}

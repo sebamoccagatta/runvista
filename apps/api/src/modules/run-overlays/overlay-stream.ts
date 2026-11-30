@@ -7,7 +7,13 @@ import { overlayEventBus, type OverlayEvent } from './overlay-events.js';
 interface OverlayStreamOptions {
   response: ServerResponse;
   runId: string;
-  overlayId: string;
+  /** Overlay de OBS al que sirve la conexión. */
+  overlayId?: string;
+  /**
+   * Si está, la conexión es de una persona con la partida abierta (dueño o colaborador)
+   * y no de OBS: recibe los cambios de Pokémon y se cierra si le quitan el acceso.
+   */
+  actorId?: string;
 }
 
 export interface OverlayStream {
@@ -21,7 +27,10 @@ export function createOverlayStream({
   response,
   runId,
   overlayId,
+  actorId,
 }: OverlayStreamOptions): OverlayStream {
+  const isMember = actorId !== undefined;
+
   let closed = false;
 
   let heartbeat: ReturnType<typeof setInterval> | null = null;
@@ -110,17 +119,31 @@ export function createOverlayStream({
 
     switch (event.type) {
       case 'team-published':
-        send('team-published', {
-          version: event.version,
-        });
+        if (!isMember) {
+          send('team-published', {
+            version: event.version,
+          });
+        }
         break;
 
       case 'badges-changed':
         send('badges-changed', {});
         break;
 
+      case 'pokemon-changed':
+        if (isMember) {
+          send('pokemon-changed', {});
+        }
+        break;
+
       case 'access-revoked':
-        if (event.overlayId === overlayId) {
+        if (!isMember && event.overlayId === overlayId) {
+          revoke();
+        }
+        break;
+
+      case 'member-removed':
+        if (isMember && event.userId === actorId) {
           revoke();
         }
         break;
@@ -152,7 +175,9 @@ export function createOverlayStream({
     };
   }
 
-  unsubscribe = overlayEventBus.subscribe(runId, handleEvent);
+  unsubscribe = isMember
+    ? overlayEventBus.subscribeMember(runId, handleEvent)
+    : overlayEventBus.subscribe(runId, handleEvent);
 
   heartbeat = setInterval(() => {
     write(': heartbeat\n\n');

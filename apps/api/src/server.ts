@@ -112,6 +112,11 @@ const app = buildApp({
     resolveActorId,
   },
 
+  runEvents: {
+    service: runs,
+    resolveActorId,
+  },
+
   runConfiguration: {
     service: runConfiguration,
     resolveActorId,

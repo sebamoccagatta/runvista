@@ -57,6 +57,11 @@ export class RunService {
     }));
   }
 
+  /** Si la persona puede ver el run: lo necesita el canal en vivo de la página. */
+  async canView(actorId: string, runId: string): Promise<boolean> {
+    return (await requireRunAction(this.prisma, actorId, runId, 'view')) !== null;
+  }
+
   async getById(actorId: string, runId: string) {
     const role = await requireRunAction(this.prisma, actorId, runId, 'view');
 

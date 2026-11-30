@@ -10,8 +10,20 @@ export type OverlayEvent =
       runId: string;
     }
   | {
+      // Cambió la lista de Pokémon (alta, edición o movimiento). Solo les interesa a las
+      // personas que tienen la partida abierta: OBS se entera por `team-published`.
+      type: 'pokemon-changed';
+      runId: string;
+    }
+  | {
       type: 'access-revoked';
       overlayId: string;
+    }
+  | {
+      // Se quitó a un colaborador: su conexión abierta debe cerrarse.
+      type: 'member-removed';
+      runId: string;
+      userId: string;
     }
   | {
       type: 'run-deleted';
@@ -23,40 +35,63 @@ export type OverlayEvent =
 
 type OverlayEventListener = (event: OverlayEvent) => void;
 
-export class OverlayEventBus {
-  private readonly listeners = new Map<string, Set<OverlayEventListener>>();
+type ListenerRegistry = Map<string, Set<OverlayEventListener>>;
 
-  subscribe(runId: string, listener: OverlayEventListener): () => void {
-    let subscribers = this.listeners.get(runId);
+function addListener(registry: ListenerRegistry, runId: string, listener: OverlayEventListener) {
+  let subscribers = registry.get(runId);
 
-    if (!subscribers) {
-      subscribers = new Set();
-      this.listeners.set(runId, subscribers);
+  if (!subscribers) {
+    subscribers = new Set();
+    registry.set(runId, subscribers);
+  }
+
+  subscribers.add(listener);
+
+  let unsubscribed = false;
+
+  return () => {
+    if (unsubscribed) {
+      return;
     }
 
-    subscribers.add(listener);
+    unsubscribed = true;
 
-    let unsubscribed = false;
+    const current = registry.get(runId);
 
-    return () => {
-      if (unsubscribed) {
-        return;
-      }
+    if (!current) {
+      return;
+    }
 
-      unsubscribed = true;
+    current.delete(listener);
 
-      const current = this.listeners.get(runId);
+    if (current.size === 0) {
+      registry.delete(runId);
+    }
+  };
+}
 
-      if (!current) {
-        return;
-      }
+function countListeners(registry: ListenerRegistry): number {
+  let total = 0;
 
-      current.delete(listener);
+  for (const subscribers of registry.values()) {
+    total += subscribers.size;
+  }
 
-      if (current.size === 0) {
-        this.listeners.delete(runId);
-      }
-    };
+  return total;
+}
+
+export class OverlayEventBus {
+  // OBS y las personas con la partida abierta se cuentan por separado: tienen cupos
+  // distintos y unas no deben quitarle lugar a las otras.
+  private readonly listeners: ListenerRegistry = new Map();
+  private readonly memberListeners: ListenerRegistry = new Map();
+
+  subscribe(runId: string, listener: OverlayEventListener): () => void {
+    return addListener(this.listeners, runId, listener);
+  }
+
+  subscribeMember(runId: string, listener: OverlayEventListener): () => void {
+    return addListener(this.memberListeners, runId, listener);
   }
 
   getSubscriberCount(runId: string): number {
@@ -64,13 +99,15 @@ export class OverlayEventBus {
   }
 
   getTotalSubscriberCount(): number {
-    let total = 0;
+    return countListeners(this.listeners);
+  }
 
-    for (const subscribers of this.listeners.values()) {
-      total += subscribers.size;
-    }
+  getMemberSubscriberCount(runId: string): number {
+    return this.memberListeners.get(runId)?.size ?? 0;
+  }
 
-    return total;
+  getTotalMemberSubscriberCount(): number {
+    return countListeners(this.memberListeners);
   }
 
   publishTeam(runId: string, version: number): void {
@@ -88,6 +125,21 @@ export class OverlayEventBus {
     });
   }
 
+  notifyPokemon(runId: string): void {
+    this.emit(runId, {
+      type: 'pokemon-changed',
+      runId,
+    });
+  }
+
+  removeMember(runId: string, userId: string): void {
+    this.emit(runId, {
+      type: 'member-removed',
+      runId,
+      userId,
+    });
+  }
+
   revokeOverlay(runId: string, overlayId: string): void {
     this.emit(runId, {
       type: 'access-revoked',
@@ -102,26 +154,29 @@ export class OverlayEventBus {
     });
 
     this.listeners.delete(runId);
+    this.memberListeners.delete(runId);
   }
 
   shutdown(): void {
-    for (const runId of [...this.listeners.keys()]) {
+    const runIds = new Set([...this.listeners.keys(), ...this.memberListeners.keys()]);
+
+    for (const runId of runIds) {
       this.emit(runId, {
         type: 'server-shutdown',
       });
     }
 
     this.listeners.clear();
+    this.memberListeners.clear();
   }
 
   private emit(runId: string, event: OverlayEvent): void {
-    const subscribers = this.listeners.get(runId);
+    const subscribers = [
+      ...(this.listeners.get(runId) ?? []),
+      ...(this.memberListeners.get(runId) ?? []),
+    ];
 
-    if (!subscribers) {
-      return;
-    }
-
-    for (const listener of [...subscribers]) {
+    for (const listener of subscribers) {
       try {
         listener(event);
       } catch {

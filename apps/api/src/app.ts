@@ -5,6 +5,11 @@ import { createAuthRoutes, type AuthRoutesOptions } from './modules/auth/auth.ro
 import { createRunRoutes, type RunRoutesDependencies } from './modules/runs/run.routes.js';
 
 import {
+  createRunEventsRoutes,
+  type RunEventsRoutesDependencies,
+} from './modules/runs/run-events.routes.js';
+
+import {
   createRunConfigurationRoutes,
   type RunConfigurationRoutesDependencies,
 } from './modules/run-configuration/run-configuration.routes.js';
@@ -43,6 +48,7 @@ import {
 export interface BuildAppOptions {
   auth?: AuthRoutesOptions;
   runs?: RunRoutesDependencies;
+  runEvents?: RunEventsRoutesDependencies;
   runConfiguration?: RunConfigurationRoutesDependencies;
   runBadges?: RunBadgeRoutesDependencies;
   runCollaborators?: RunCollaboratorRoutesDependencies;
@@ -139,6 +145,10 @@ export function buildApp(options: BuildAppOptions = {}) {
 
   if (options.runs) {
     app.register(createRunRoutes(options.runs));
+  }
+
+  if (options.runEvents) {
+    app.register(createRunEventsRoutes(options.runEvents));
   }
 
   if (options.runConfiguration) {

@@ -227,6 +227,26 @@ describe('OBS SSE integration', () => {
     });
   });
 
+  it('does not bother OBS with changes that only matter to people on the page', async () => {
+    const { app } = createTestApp();
+    const baseUrl = await startServer(app);
+
+    const client = await connectSse(baseUrl);
+
+    await client.readEvent();
+
+    overlayEventBus.notifyPokemon(runId);
+    overlayEventBus.removeMember(runId, actorId);
+    overlayEventBus.publishTeam(runId, 5);
+
+    expect(await client.readEvent()).toEqual({
+      event: 'team-published',
+      data: {
+        version: 5,
+      },
+    });
+  });
+
   it('does not notify an overlay about another run', async () => {
     const { app } = createTestApp();
     const baseUrl = await startServer(app);

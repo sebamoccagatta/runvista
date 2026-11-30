@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
+import { overlayEventBus } from '../run-overlays/overlay-events.js';
+
 import {
   collaboratorParamsSchema,
   collaboratorRunParamsSchema,
@@ -126,6 +128,9 @@ export function createRunCollaboratorRoutes({
       if (!removed) {
         return reply.code(404).send({ error: 'COLLABORATOR_NOT_FOUND' });
       }
+
+      // Si la persona tenía la partida abierta, se le cierra el canal en vivo.
+      overlayEventBus.removeMember(params.data.runId, params.data.userId);
 
       return reply.code(204).send();
     });

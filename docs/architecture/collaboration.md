@@ -40,6 +40,7 @@ Los servicios de Pokémon, publicación y medallas llaman a `requireRunAction`. 
 | `DELETE /api/runs/:runId/invitations/:id`       | Dueño                   |
 | `DELETE /api/runs/:runId/collaborators/:userId` | Dueño                   |
 | `POST /api/runs/:runId/leave`                   | Colaborador             |
+| `GET /api/runs/:runId/events`                   | Dueño y colaboradores   |
 | `GET /api/invitations/:token`                   | Cualquier sesión activa |
 | `POST /api/invitations/:token/accept`           | Cualquier sesión activa |
 
@@ -65,6 +66,19 @@ Las respuestas de invitaciones llevan `Cache-Control: no-store`. Las escrituras 
 ## Publicación y SSE
 
 Los cambios de un colaborador disparan la misma publicación automática que los del dueño (ver [overlays](overlays.md)). Los cambios en medallas emiten `badges-changed`.
+
+## Actualización en vivo entre miembros
+
+Cuando alguien cambia algo, las demás personas que tienen la misma partida abierta lo ven sin recargar.
+
+- **Canal:** `GET /api/runs/:runId/events` (SSE, con sesión). Lo puede abrir quien pueda ver la partida; un run ajeno o inexistente responde `404`. Se valida antes y después de suscribirse, igual que el canal de OBS.
+- **Eventos:** `connected`, `pokemon-changed` (alta, edición o movimiento), `badges-changed` (medallas o juego), y `access-revoked` (le quitaron el acceso o se borró la partida). Los eventos no llevan datos: la página vuelve a pedir lo que necesita con su propia sesión.
+- **Mismo bus que OBS, cupos aparte:** `OverlayEventBus` tiene un registro propio para miembros. Los límites son 30 conexiones por partida y 500 en total (`maxMemberConnectionsPerRun`, `maxMemberConnectionsTotal`), y no restan lugar a los overlays. OBS no recibe `pokemon-changed`: se entera por `team-published`.
+- **Quitar a un colaborador** emite `member-removed`: se cierra solo la conexión de esa persona.
+- **Cliente:** `useRunLiveUpdates` mantiene el canal abierto mientras la partida está cargada. Entrega contadores que los paneles usan como `refreshKey` para volver a pedir sus datos en silencio. Si el canal se cae y vuelve, refresca todo por si se perdió algún aviso. Si el servidor lo cierra con un error, reintenta tres veces cada 10 s y deja de insistir.
+- **Si falla un refresco de fondo**, el panel conserva lo que ya mostraba.
+
+Como el resto de los eventos, se coordina en memoria de una única instancia de API (ver la limitación de [overlays](overlays.md)).
 
 ## Pruebas
 
