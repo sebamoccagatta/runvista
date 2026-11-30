@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'twitch';
 type ButtonSize = 'sm' | 'md';
 
 export type ButtonProps = ComponentPropsWithRef<'button'> & {
@@ -10,15 +10,25 @@ export type ButtonProps = ComponentPropsWithRef<'button'> & {
 };
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-brand text-white hover:bg-brand-hover shadow-lg shadow-brand/15',
-  secondary: 'border border-white/15 bg-surface-raised text-text-primary hover:bg-white/10',
-  ghost: 'text-text-secondary hover:bg-white/5 hover:text-text-primary',
+  primary: 'bg-brand text-on-brand hover:bg-brand-hover',
+  secondary: 'border border-border bg-transparent text-text-primary hover:bg-surface-raised',
+  ghost: 'text-text-secondary hover:bg-surface-raised hover:text-text-primary',
+  twitch: 'bg-twitch text-white hover:bg-twitch-hover',
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: 'min-h-9 px-3 text-sm',
-  md: 'min-h-11 px-5 text-sm',
+  sm: 'min-h-9 px-3 py-1.5 text-xs',
+  md: 'min-h-11 px-5 py-2.5 text-[13px]',
 };
+
+export function buttonStyles(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
+  return [
+    'inline-flex items-center justify-center gap-2 rounded-lg font-bold transition-[background-color,color,transform] duration-150 enabled:active:translate-y-px',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45',
+    variants[variant],
+    sizes[size],
+  ].join(' ');
+}
 
 export function Button({
   variant = 'primary',
@@ -36,15 +46,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading}
-      className={[
-        'inline-flex items-center justify-center gap-2 rounded-xl font-semibold',
-        'transition-colors duration-200',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        variants[variant],
-        sizes[size],
-        className,
-      ].join(' ')}
+      className={`${buttonStyles(variant, size)} ${className}`}
     >
       {loading && (
         <span

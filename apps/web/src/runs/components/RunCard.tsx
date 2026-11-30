@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { Card } from '@runvista/ui';
+import { Icon, buttonStyles } from '@runvista/ui';
 
 import {
   RUN_STATUS_LABELS,
@@ -21,71 +21,67 @@ export function RunCard({ run, disabled = false, onEdit, onDelete }: RunCardProp
   const isOwner = getRunRole(run) === 'OWNER';
 
   return (
-    <Card className="flex h-full flex-col gap-5">
-      <div className="flex items-start justify-between gap-4">
-        <div
-          aria-hidden="true"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-surface-raised text-2xl text-accent"
-        >
-          ◇
-        </div>
-
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-semibold ${RUN_STATUS_STYLES[run.status]}`}
-        >
-          {RUN_STATUS_LABELS[run.status]}
-        </span>
+    <article className="group grid min-w-0 gap-5 border-b border-border px-1 py-5 transition-colors last:border-b-0 sm:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center">
+      <div
+        aria-hidden="true"
+        className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface-raised text-accent"
+      >
+        <Icon name="gamepad" className="h-6 w-6" />
       </div>
-
-      <div className="min-w-0 flex-1">
-        {!isOwner && (
-          <span className="mb-2 inline-block rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-            Colaborás
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 className="break-words font-display text-xl font-semibold text-text-primary">
+            {run.title}
+          </h2>
+          <span
+            className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${RUN_STATUS_STYLES[run.status]}`}
+          >
+            {RUN_STATUS_LABELS[run.status]}
           </span>
-        )}
-
-        <h2 className="break-words text-xl font-bold text-text-primary">{run.title}</h2>
-
-        <p className="mt-3 line-clamp-3 min-h-12 break-words text-sm leading-6 text-text-secondary">
+        </div>
+        <p className="mt-1.5 line-clamp-2 break-words text-sm leading-6 text-text-secondary">
           {run.description || 'Esta partida todavía no tiene descripción.'}
         </p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">
+          <span>Creada el {formatRunDate(run.createdAt)}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name={isOwner ? 'gamepad' : 'users'} className="h-3.5 w-3.5" />
+            {isOwner ? 'Tu partida' : 'Colaborás'}
+          </span>
+        </div>
       </div>
-
-      <div className="border-t border-white/10 pt-4">
-        <p className="text-xs text-text-secondary">Creada el {formatRunDate(run.createdAt)}</p>
-
-        <Link
-          to={`/app/runs/${encodeURIComponent(run.id)}`}
-          aria-label={`Abrir ${run.title}`}
-          className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Abrir partida
-        </Link>
-
+      <div className="flex flex-wrap items-center gap-2 sm:col-start-2 lg:col-start-auto">
         {isOwner && (
-          <div className="mt-3 flex gap-3">
+          <>
             <button
               type="button"
               disabled={disabled}
               onClick={() => onEdit(run)}
               aria-label={`Editar ${run.title}`}
-              className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl border border-white/15 px-3 text-sm font-semibold text-text-primary transition-colors hover:border-brand/50 hover:bg-brand/10 disabled:opacity-50"
+              className={buttonStyles('ghost', 'sm')}
             >
               Editar
             </button>
-
             <button
               type="button"
               disabled={disabled}
               onClick={() => onDelete(run)}
               aria-label={`Eliminar ${run.title}`}
-              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-red-400/20 px-3 text-sm font-semibold text-red-300 transition-colors hover:bg-red-400/10 disabled:opacity-50"
+              className={`${buttonStyles('ghost', 'sm')} text-danger! hover:bg-danger/10!`}
             >
               Eliminar
             </button>
-          </div>
+          </>
         )}
+        <Link
+          to={`/app/runs/${encodeURIComponent(run.id)}`}
+          aria-label={`Abrir ${run.title}`}
+          className={`${buttonStyles('secondary', 'sm')} gap-2`}
+        >
+          Abrir partida
+          <Icon name="arrow-right" className="h-4 w-4" />
+        </Link>
       </div>
-    </Card>
+    </article>
   );
 }

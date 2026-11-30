@@ -66,6 +66,52 @@ afterEach(() => {
 });
 
 describe('RunPokemonPanel', () => {
+  it('keeps progress available while Pokemon load without resetting its controls', async () => {
+    let completeLoad: ((pokemon: RunPokemon[]) => void) | undefined;
+    vi.mocked(listRunPokemon).mockReturnValue(
+      new Promise((resolve) => {
+        completeLoad = resolve;
+      }),
+    );
+    render(
+      <RunPokemonPanel
+        runId={runId}
+        afterTeam={
+          <label>
+            <input type="checkbox" />
+            Progreso de la partida
+          </label>
+        }
+      />,
+    );
+    const progress = screen.getByRole('checkbox', { name: 'Progreso de la partida' });
+    fireEvent.click(progress);
+    expect(progress).toHaveProperty('checked', true);
+    completeLoad?.([]);
+    await screen.findByText('Posición 1 libre');
+    expect(screen.getByRole('checkbox', { name: 'Progreso de la partida' })).toBe(progress);
+    expect(progress).toHaveProperty('checked', true);
+  });
+
+  it('keeps progress usable when loading Pokemon fails', async () => {
+    vi.mocked(listRunPokemon).mockRejectedValue(new Error('Unavailable'));
+    const markProgress = vi.fn();
+    render(
+      <RunPokemonPanel
+        runId={runId}
+        afterTeam={
+          <button type="button" onClick={markProgress}>
+            Marcar medalla
+          </button>
+        }
+      />,
+    );
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar medalla' }));
+    expect(markProgress).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+  });
+
   it('shows the six empty team slots', async () => {
     render(<RunPokemonPanel runId={runId} />);
 

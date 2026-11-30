@@ -1,7 +1,8 @@
+import { buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { Badge, Card } from '@runvista/ui';
+import { Icon } from '@runvista/ui';
 
 import {
   createRun,
@@ -208,21 +209,21 @@ export function DashboardPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-12 sm:py-16">
-      <header className="mb-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+    <main className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-10 lg:px-10">
+      <header className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
         <div>
-          <Badge tone="accent">Workspace</Badge>
+          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            Mis partidas
+          </h1>
 
-          <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">Mis partidas</h1>
-
-          <p className="mt-4 max-w-2xl leading-7 text-text-secondary">
-            Organizá tus aventuras Pokémon, gestioná tus desafíos y prepará tus próximas partidas.
+          <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
+            Tu biblioteca de aventuras. Prepará una partida y llevá su progreso a tu transmisión.
           </p>
         </div>
 
         {loadState === 'ready' && !formMode && (
           <button type="button" disabled={busy} className={primaryButton} onClick={openCreateForm}>
-            + Nueva partida
+            <Icon name="plus" className="h-4 w-4" /> Nueva partida
           </button>
         )}
       </header>
@@ -231,39 +232,43 @@ export function DashboardPage() {
         <div
           role="status"
           aria-label="Cargando partidas"
-          className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+          className="space-y-3 rounded-2xl border border-border bg-surface px-5 py-2"
         >
           {[1, 2, 3].map((item) => (
             <div
               key={item}
               aria-hidden="true"
-              className="h-64 animate-pulse rounded-card border border-white/5 bg-surface"
+              className="h-24 animate-pulse rounded-xl bg-surface-raised"
             />
           ))}
         </div>
       )}
 
       {loadState === 'guest' && (
-        <Card className="flex min-h-72 flex-col items-center justify-center px-6 text-center">
-          <div aria-hidden="true" className="mb-5 text-4xl text-accent">
-            ◇
+        <section className="grid gap-7 rounded-2xl border border-border bg-surface p-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start sm:p-10">
+          <div
+            aria-hidden="true"
+            className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-accent"
+          >
+            <Icon name="gamepad" className="h-8 w-8" />
           </div>
+          <div>
+            <h2 className="font-display text-2xl font-semibold">Tus aventuras te esperan</h2>
 
-          <h2 className="text-2xl font-bold">Tus aventuras te esperan</h2>
+            <p className="mt-3 max-w-md text-sm leading-6 text-text-secondary">
+              Iniciá sesión con Twitch para crear tus partidas y acceder a tus desafíos.
+            </p>
 
-          <p className="mt-3 max-w-md text-sm leading-6 text-text-secondary">
-            Iniciá sesión con Twitch para crear tus partidas y acceder a tus desafíos.
-          </p>
-
-          <a href="/api/auth/twitch/login" className={`${primaryButton} mt-6`}>
-            Iniciar con Twitch
-          </a>
-        </Card>
+            <a href="/api/auth/twitch/login" className={`${buttonStyles('twitch')} mt-6`}>
+              Iniciar con Twitch
+            </a>
+          </div>
+        </section>
       )}
 
       {loadState === 'error' && (
-        <Card className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
-          <h2 className="text-xl font-bold">No pudimos cargar tus partidas</h2>
+        <section className="rounded-2xl border border-danger/25 bg-surface p-7">
+          <h2 className="font-display text-xl font-semibold">No pudimos cargar tus partidas</h2>
 
           <p className="mt-3 text-sm text-text-secondary">
             Revisá tu conexión e intentá nuevamente.
@@ -272,7 +277,7 @@ export function DashboardPage() {
           <button type="button" className={`${secondaryButton} mt-6`} onClick={handleRetry}>
             Reintentar
           </button>
-        </Card>
+        </section>
       )}
 
       {loadState === 'ready' && (
@@ -289,39 +294,49 @@ export function DashboardPage() {
           )}
 
           {runs.length === 0 ? (
-            <Card className="flex min-h-72 flex-col items-center justify-center px-6 text-center">
+            <section className="grid gap-7 rounded-2xl border border-border bg-surface p-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start sm:p-10">
               <div
                 aria-hidden="true"
-                className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-surface-raised text-3xl text-accent"
+                className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-accent"
               >
-                ◇
+                <Icon name="gamepad" className="h-8 w-8" />
               </div>
+              <div>
+                <p className="text-sm text-text-secondary">Sin partidas todavía</p>
 
-              <Badge tone="accent">Sin partidas</Badge>
+                <h2 className="mt-2 font-display text-2xl font-semibold">
+                  Tu próxima aventura comienza acá
+                </h2>
 
-              <h2 className="mt-5 text-2xl font-bold">Tu próxima aventura comienza acá</h2>
+                <p className="mt-3 max-w-lg text-sm leading-6 text-text-secondary">
+                  Creá tu primer desafío, organizá su contenido y prepará una vista para tu stream.
+                </p>
 
-              <p className="mt-3 max-w-lg text-sm leading-6 text-text-secondary">
-                Todavía no creaste ninguna partida. Empezá tu primer desafío Pokémon desde Runvista.
-              </p>
-
-              {!formMode && (
-                <button type="button" className={`${primaryButton} mt-6`} onClick={openCreateForm}>
-                  Crear mi primera partida
-                </button>
-              )}
-            </Card>
+                {!formMode && (
+                  <button
+                    type="button"
+                    className={`${primaryButton} mt-6`}
+                    onClick={openCreateForm}
+                  >
+                    Crear mi primera partida
+                  </button>
+                )}
+              </div>
+            </section>
           ) : (
-            <section aria-label="Listado de partidas">
-              <div className="mb-5 flex items-center justify-between gap-3">
-                <h2 className="text-lg font-bold">Tus aventuras</h2>
+            <section
+              aria-label="Listado de partidas"
+              className="overflow-hidden rounded-2xl border border-border bg-surface"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+                <h2 className="font-display text-base font-semibold">Biblioteca</h2>
 
                 <span className="text-sm text-text-secondary">
                   {runs.length} {runs.length === 1 ? 'partida' : 'partidas'}
                 </span>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="px-5 sm:px-6">
                 {runs.map((run) => (
                   <RunCard
                     key={run.id}

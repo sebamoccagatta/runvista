@@ -2,6 +2,8 @@
  * @vitest-environment jsdom
  */
 
+import type { ReactNode } from 'react';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -41,8 +43,10 @@ vi.mock('../runs/pokemon/RunPokemonPanel', () => ({
   RunPokemonPanel: ({
     runId,
     onPokemonChange,
+    afterTeam,
   }: {
     runId: string;
+    afterTeam?: ReactNode;
     onPokemonChange?: (pokemon: { status: string; level: number }[]) => void;
   }) => (
     <section aria-label="Panel Pokémon" data-run-id={runId}>
@@ -51,6 +55,7 @@ vi.mock('../runs/pokemon/RunPokemonPanel', () => ({
       <button type="button" onClick={() => onPokemonChange?.([{ status: 'TEAM', level: 20 }])}>
         Subir equipo a Nv. 20
       </button>
+      {afterTeam}
     </section>
   ),
 }));
@@ -214,6 +219,14 @@ describe('RunDetailsPage', () => {
         name: 'Pokémon de la partida',
       }),
     ).toBeDefined();
+  });
+
+  it('prioritizes the team and progress before administration', async () => {
+    renderDetails();
+    await screen.findByRole('heading', { name: 'Pokémon Y' });
+    const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
+    expect(headings.indexOf('Pokémon de la partida')).toBeLessThan(headings.indexOf('Medallas'));
+    expect(headings.indexOf('Medallas')).toBeLessThan(headings.indexOf('Configuración'));
   });
 
   it('does not render Pokemon panel while loading', () => {

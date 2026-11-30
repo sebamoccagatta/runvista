@@ -1,3 +1,4 @@
+import { buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 
 interface AuthenticatedUser {
@@ -13,7 +14,7 @@ type AuthState =
   | { status: 'error' };
 
 const buttonBase =
-  'inline-flex items-center justify-center rounded-xl px-4 py-2 ' +
+  'inline-flex min-h-10 items-center justify-center rounded-lg px-3 py-2 ' +
   'text-sm font-semibold transition-colors ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
   'focus-visible:outline-accent';
@@ -128,7 +129,7 @@ export function AuthControls() {
       <button
         type="button"
         onClick={handleRetry}
-        className={`${buttonBase} border border-white/15 text-text-secondary hover:bg-white/5`}
+        className={`${buttonBase} border border-border text-text-secondary hover:bg-white/5`}
       >
         Reintentar conexión
       </button>
@@ -137,30 +138,27 @@ export function AuthControls() {
 
   if (auth.status === 'guest') {
     return (
-      <a
-        href="/api/auth/twitch/login"
-        className={`${buttonBase} bg-[#6441a5] text-white hover:bg-[#7b55c7]`}
-      >
+      <a href="/api/auth/twitch/login" className={buttonStyles('twitch')}>
         Iniciar con Twitch
       </a>
     );
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="flex min-w-0 flex-col text-right">
-        <span className="max-w-40 truncate text-sm font-semibold text-text-primary">
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="site-auth-identity flex min-w-0 flex-col text-right">
+        <span className="max-w-32 truncate text-xs font-semibold text-text-primary">
           {auth.user.displayName}
         </span>
 
-        <span className="text-xs text-text-secondary">Sesión iniciada</span>
+        <span className="hidden text-[10px] text-text-secondary sm:block">Sesión iniciada</span>
       </div>
 
       <button
         type="button"
         disabled={loggingOut}
         onClick={() => void handleLogout()}
-        className={`${buttonBase} border border-white/15 text-text-secondary hover:bg-white/5 disabled:cursor-wait disabled:opacity-50`}
+        className={`${buttonBase} border border-border text-text-secondary hover:bg-white/5 disabled:cursor-wait disabled:opacity-50`}
       >
         {loggingOut ? 'Cerrando...' : 'Salir'}
       </button>

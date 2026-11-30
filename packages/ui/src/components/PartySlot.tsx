@@ -68,8 +68,8 @@ function SlotContent({ pokemon }: Pick<PartySlotProps, 'pokemon'>) {
       {inactive && (
         <span
           className={[
-            'mt-2 rounded-full px-2 py-1 text-[10px] font-bold',
-            condition === 'deceased' ? 'bg-brand/15 text-brand' : 'bg-accent/15 text-accent',
+            'mt-2 rounded-full px-2 py-1 text-xs font-bold',
+            condition === 'deceased' ? 'bg-danger/15 text-danger' : 'bg-accent/15 text-accent',
           ].join(' ')}
         >
           {conditionLabels[condition]}
@@ -103,7 +103,7 @@ export function PartySlot({
     <>
       <span
         aria-hidden="true"
-        className="absolute top-3 left-3 text-[10px] font-bold tracking-widest text-text-secondary"
+        className="absolute top-3 left-3 text-xs font-medium text-text-secondary"
       >
         {String(slot).padStart(2, '0')}
       </span>

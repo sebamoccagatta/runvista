@@ -7,7 +7,7 @@ export type StatusIndicatorProps = ComponentPropsWithRef<'span'> & {
 
 const colors = {
   online: 'bg-success',
-  offline: 'bg-brand',
+  offline: 'bg-danger',
   connecting: 'bg-accent animate-pulse',
 } as const;
 

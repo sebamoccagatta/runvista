@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '@runvista/ui';
 
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 import { getPokemonSpecies } from '@runvista/pokemon/species';
@@ -30,6 +31,8 @@ interface RunPokemonPanelProps {
    * la lista, en silencio: no muestra "Cargando" ni reemplaza lo que ya se ve por un error.
    */
   refreshKey?: number;
+  /** Progress is placed beside the team workflow, before storage and registration. */
+  afterTeam?: ReactNode;
 }
 
 const TEAM_SLOTS = [1, 2, 3, 4, 5, 6] as const;
@@ -65,19 +68,20 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
 
   return (
     <article
-      className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border bg-surface-raised transition-colors ${
-        isFainted ? 'border-brand/25' : pokemon.isShiny ? 'border-accent/30' : 'border-white/10'
+      className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border bg-surface transition-colors ${
+        isFainted ? 'border-danger/25' : pokemon.isShiny ? 'border-accent/30' : 'border-white/10'
       }`}
     >
-      <div
-        className={`relative flex min-h-28 items-center justify-center overflow-hidden bg-gradient-to-b py-3 sm:min-h-32 ${
-          isFainted
-            ? 'from-brand/10 to-transparent'
-            : pokemon.isShiny
-              ? 'from-accent/10 to-transparent'
-              : 'from-white/5 to-transparent'
-        }`}
-      >
+      <div className="relative flex min-h-28 items-center justify-center overflow-hidden bg-surface-raised/70 px-3 py-4">
+        <button
+          type="button"
+          aria-label={`Editar ${displayName}`}
+          onClick={() => onEdit(pokemon)}
+          disabled={moving}
+          className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-canvas/80 text-text-secondary transition-colors hover:border-accent/40 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+        >
+          <Icon name="settings" className="h-4 w-4" />
+        </button>
         <PokemonSprite
           speciesId={pokemon.speciesId}
           pokemonId={pokemon.pokemonId ?? null}
@@ -105,14 +109,14 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
           <span
             aria-label="Shiny"
             title="Pokémon shiny"
-            className="absolute right-2 top-2 rounded-full border border-accent/30 bg-canvas/85 px-2 py-1 text-xs text-accent"
+            className="absolute left-2 top-2 rounded-md border border-accent/30 bg-canvas/85 px-2 py-1 text-xs text-accent"
           >
             ✨
           </span>
         )}
 
         {isFainted && (
-          <span className="absolute left-2 top-2 rounded-full border border-brand/30 bg-canvas/85 px-2 py-1 text-[11px] font-bold text-brand">
+          <span className="absolute bottom-2 right-2 rounded-md border border-danger/30 bg-canvas/85 px-2 py-1 text-xs font-bold text-danger">
             Baja
           </span>
         )}
@@ -127,21 +131,11 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
             >
               {displayName}
             </h4>
-
-            <button
-              type="button"
-              aria-label={`Editar ${displayName}`}
-              onClick={() => onEdit(pokemon)}
-              disabled={moving}
-              className="shrink-0 rounded-lg border border-white/10 px-2 py-1 text-[11px] font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
-            >
-              Editar
-            </button>
           </div>
 
           {hasNickname && <p className="truncate text-xs text-text-secondary">{formName}</p>}
 
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-secondary">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-secondary">
             <span>#{String(pokemon.speciesId).padStart(4, '0')}</span>
 
             {pokemon.level !== null && (
@@ -154,7 +148,7 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
         </div>
 
         <label className="mt-auto block min-w-0 space-y-1.5">
-          <span className="block text-[11px] font-medium text-text-secondary">Mover Pokémon</span>
+          <span className="block text-xs font-medium text-text-secondary">Mover Pokémon</span>
 
           <select
             aria-label={`Mover ${displayName}`}
@@ -184,7 +178,7 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
                 }
               }
             }}
-            className="min-h-10 w-full min-w-0 rounded-lg border border-white/10 bg-surface px-2 text-[11px] text-text-primary outline-none transition-colors hover:border-white/20 focus:border-accent disabled:opacity-50 sm:px-3 sm:text-xs"
+            className="min-h-10 w-full min-w-0 rounded-lg border border-white/10 bg-surface px-2 text-xs text-text-primary outline-none transition-colors hover:border-white/20 focus:border-accent disabled:opacity-50 sm:px-3 sm:text-xs"
           >
             <option value="">Mover a...</option>
 
@@ -214,17 +208,20 @@ interface EmptyTeamSlotProps {
 
 function EmptyTeamSlot({ slot }: EmptyTeamSlotProps) {
   return (
-    <div className="flex h-full min-h-56 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-white/10 bg-surface/50 p-3 text-center transition-colors hover:border-white/20">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-xl text-text-secondary">
-        +
-      </div>
+    <div className="flex h-full min-h-56 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-surface/30 p-3 text-center">
+      <Icon name="plus" className="h-5 w-5 text-text-muted" />
 
       <p className="text-xs font-semibold text-text-secondary">Posición {slot} libre</p>
     </div>
   );
 }
 
-function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunPokemonPanelProps) {
+function RunPokemonPanelContent({
+  runId,
+  onPokemonChange,
+  refreshKey = 0,
+  afterTeam,
+}: RunPokemonPanelProps) {
   const [pokemon, setPokemon] = useState<RunPokemon[]>([]);
   const loadedRef = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -319,27 +316,33 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
 
   if (loading) {
     return (
-      <p role="status" className="text-sm text-text-secondary">
-        Cargando Pokémon...
-      </p>
+      <section aria-label="Pokémon de la partida" className="min-w-0 space-y-8">
+        <p role="status" className="text-sm text-text-secondary">
+          Cargando Pokémon...
+        </p>
+        <div key="run-progress">{afterTeam}</div>
+      </section>
     );
   }
 
   if (loadError) {
     return (
-      <div className="space-y-3 rounded-card border border-brand/30 bg-surface p-5">
-        <p role="alert" className="text-sm text-brand">
-          {loadError}
-        </p>
+      <section aria-label="Pokémon de la partida" className="min-w-0 space-y-8">
+        <div className="space-y-3 rounded-xl border border-danger/30 bg-surface p-5">
+          <p role="alert" className="text-sm text-danger">
+            {loadError}
+          </p>
 
-        <button
-          type="button"
-          onClick={() => void reload()}
-          className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white"
-        >
-          Reintentar
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-on-brand"
+          >
+            Reintentar
+          </button>
+        </div>
+        <div key="run-progress">{afterTeam}</div>
+      </section>
     );
   }
 
@@ -361,17 +364,13 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
   }
 
   return (
-    <section aria-label="Pokémon de la partida" className="min-w-0 space-y-7">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold">Pokémon de la partida</h2>
-
-        <p className="text-sm text-text-secondary">Administrá tu equipo, caja y bajas.</p>
-      </div>
+    <section aria-label="Pokémon de la partida" className="min-w-0 space-y-8">
+      <h2 className="sr-only">Pokémon de la partida</h2>
 
       {actionError && (
         <p
           role="alert"
-          className="rounded-xl border border-brand/30 bg-brand/10 p-3 text-sm text-brand"
+          className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger"
         >
           {actionError}
         </p>
@@ -380,7 +379,7 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
       <section aria-label="Equipo Pokémon" className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold">Equipo</h3>
+            <h3 className="font-display text-xl font-semibold">Equipo</h3>
 
             <p className="mt-1 text-xs text-text-secondary">Tus Pokémon activos</p>
           </div>
@@ -390,15 +389,13 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
           </span>
         </div>
 
-        <ObsAutoUpdateNotice />
-
-        <div className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-3 lg:gap-4">
+        <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {TEAM_SLOTS.map((slot) => {
             const member = team.find((item) => item.teamSlot === slot);
 
             return (
               <div key={slot} className="flex min-w-0 flex-col gap-2">
-                <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-text-secondary sm:text-xs">
+                <p className="px-1 text-xs font-medium text-text-secondary sm:text-xs">
                   Posición {slot}
                 </p>
 
@@ -411,10 +408,22 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
         </div>
       </section>
 
+      <details className="text-sm text-text-secondary">
+        <summary className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-accent">
+          <Icon name="monitor" className="h-4 w-4" /> Cómo se actualiza el equipo en OBS{' '}
+          <Icon name="chevron-down" className="h-4 w-4" />
+        </summary>
+        <div className="mt-2 max-w-2xl">
+          <ObsAutoUpdateNotice />
+        </div>
+      </details>
+
+      <div key="run-progress">{afterTeam}</div>
+
       <section aria-label="Caja Pokémon" className="space-y-4 border-t border-white/10 pt-7">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold">Caja</h3>
+            <h3 className="font-display text-xl font-semibold">Caja</h3>
 
             <p className="mt-1 text-xs text-text-secondary">Pokémon almacenados</p>
           </div>
@@ -427,7 +436,7 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
             Todavía no hay Pokémon en la caja.
           </p>
         ) : (
-          <div className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-3 lg:gap-4">
+          <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {box.map(renderPokemonCard)}
           </div>
         )}
@@ -436,7 +445,7 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
       <section aria-label="Bajas Pokémon" className="space-y-4 border-t border-white/10 pt-7">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold">Bajas</h3>
+            <h3 className="font-display text-xl font-semibold">Bajas</h3>
 
             <p className="mt-1 text-xs text-text-secondary">Pokémon perdidos durante la aventura</p>
           </div>
@@ -449,13 +458,13 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
             No hay bajas registradas.
           </p>
         ) : (
-          <div className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-3 lg:gap-4">
+          <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {fainted.map(renderPokemonCard)}
           </div>
         )}
       </section>
 
-      <div className="border-t border-white/10 pt-7">
+      <div id="registrar-pokemon" className="scroll-mt-24 border-t border-border pt-7">
         <CreatePokemonForm runId={runId} occupiedSlots={occupiedSlots} onCreated={handleCreated} />
       </div>
 
@@ -471,13 +480,19 @@ function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunP
   );
 }
 
-export function RunPokemonPanel({ runId, onPokemonChange, refreshKey }: RunPokemonPanelProps) {
+export function RunPokemonPanel({
+  runId,
+  onPokemonChange,
+  refreshKey,
+  afterTeam,
+}: RunPokemonPanelProps) {
   return (
     <RunPokemonPanelContent
       key={runId}
       runId={runId}
       onPokemonChange={onPokemonChange}
       refreshKey={refreshKey}
+      afterTeam={afterTeam}
     />
   );
 }

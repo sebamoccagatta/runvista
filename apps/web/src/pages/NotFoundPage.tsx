@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Badge } from '@runvista/ui';
+import { Badge, buttonStyles } from '@runvista/ui';
 
 export function NotFoundPage() {
   return (
@@ -10,10 +10,7 @@ export function NotFoundPage() {
 
       <p className="mt-5 text-text-secondary">No encontramos la página que estabas buscando.</p>
 
-      <Link
-        to="/"
-        className="mt-8 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-6 text-sm font-bold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
+      <Link to="/" className={`${buttonStyles('primary')} mt-8`}>
         Volver al inicio
       </Link>
     </main>
