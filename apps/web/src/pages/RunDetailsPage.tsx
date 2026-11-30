@@ -1,7 +1,8 @@
+import { buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
-import { Badge, Card } from '@runvista/ui';
+import { Icon, Card } from '@runvista/ui';
 
 import { getRun, RunApiError } from '../runs/api/runs.api';
 import { RunBadgesPanel } from '../runs/badges/RunBadgesPanel';
@@ -56,7 +57,7 @@ function DetailMessage({
         ◇
       </div>
 
-      <h1 className="text-2xl font-bold">{title}</h1>
+      <h1 className="font-display text-xl font-semibold">{title}</h1>
 
       <p className="mt-3 max-w-md text-sm leading-6 text-text-secondary">{description}</p>
 
@@ -185,12 +186,12 @@ export function RunDetailsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:py-14">
+    <main className="mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8 lg:px-10">
       <Link
         to="/app"
         className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span aria-hidden="true">←</span>
+        <Icon name="arrow-left" className="h-4 w-4" />
         Mis partidas
       </Link>
 
@@ -213,13 +214,13 @@ export function RunDetailsPage() {
       {detail.status === 'guest' && (
         <div className="mt-9">
           <Card className="flex min-h-72 flex-col items-center justify-center px-6 text-center">
-            <h1 className="text-2xl font-bold">Iniciá sesión para continuar</h1>
+            <h1 className="font-display text-xl font-semibold">Iniciá sesión para continuar</h1>
 
             <p className="mt-3 max-w-md text-sm leading-6 text-text-secondary">
               Necesitás una sesión de Twitch activa para consultar esta partida.
             </p>
 
-            <a href="/api/auth/twitch/login" className={`${primaryButton} mt-6`}>
+            <a href="/api/auth/twitch/login" className={`${buttonStyles('twitch')} mt-6`}>
               Iniciar con Twitch
             </a>
           </Card>
@@ -246,60 +247,124 @@ export function RunDetailsPage() {
       )}
 
       {detail.status === 'ready' && (
-        <div className="mt-8 space-y-8">
-          <header className="overflow-hidden rounded-card border border-white/10 bg-surface">
-            <div className="h-1.5 bg-gradient-to-r from-brand via-accent to-success" />
+        <div className="mt-4 space-y-7">
+          <header className="border-b border-border pb-5">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-secondary">
+                    <Icon name="gamepad" className="h-4 w-4 text-accent" />
+                    Partida Pokémon
+                  </span>
 
-            <div className="p-6 sm:p-8">
-              <div className="flex flex-wrap items-center gap-3">
-                <Badge tone="accent">Partida Pokémon</Badge>
+                  {!isOwner && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-text-secondary">
+                      <Icon name="users" className="h-3.5 w-3.5" />
+                      Colaborás en esta partida
+                    </span>
+                  )}
 
-                {!isOwner && <Badge tone="success">Colaborás en esta partida</Badge>}
+                  <span
+                    className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
+                      RUN_STATUS_STYLES[detail.run.status]
+                    }`}
+                  >
+                    {RUN_STATUS_LABELS[detail.run.status]}
+                  </span>
+                </div>
 
-                <span
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                    RUN_STATUS_STYLES[detail.run.status]
-                  }`}
-                >
-                  {RUN_STATUS_LABELS[detail.run.status]}
-                </span>
+                <h1 className="mt-2 break-words font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+                  {detail.run.title}
+                </h1>
+
+                <p className="mt-2 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 text-text-secondary">
+                  {detail.run.description || 'Esta aventura todavía no tiene una descripción.'}
+                </p>
               </div>
-
-              <h1 className="mt-5 break-words text-3xl font-black tracking-tight sm:text-5xl">
-                {detail.run.title}
-              </h1>
-
-              <p className="mt-4 max-w-3xl whitespace-pre-wrap break-words text-sm leading-7 text-text-secondary sm:text-base">
-                {detail.run.description || 'Esta aventura todavía no tiene una descripción.'}
-              </p>
-
-              <div className="mt-7 flex flex-wrap gap-x-8 gap-y-4 border-t border-white/10 pt-6">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
                 <div>
                   <p className="text-xs text-text-secondary">Creada</p>
-                  <p className="mt-1 text-sm font-semibold">
-                    {formatRunDate(detail.run.createdAt)}
-                  </p>
+                  <p className="mt-1 text-xs font-medium">{formatRunDate(detail.run.createdAt)}</p>
                 </div>
 
                 <div>
                   <p className="text-xs text-text-secondary">Última actualización</p>
-                  <p className="mt-1 text-sm font-semibold">
-                    {formatRunDate(detail.run.updatedAt)}
-                  </p>
+                  <p className="mt-1 text-xs font-medium">{formatRunDate(detail.run.updatedAt)}</p>
                 </div>
               </div>
             </div>
           </header>
 
-          <section aria-labelledby="run-modules-heading">
+          <nav
+            aria-label="Secciones de la partida"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border pb-3 text-sm"
+          >
+            <a
+              href="#equipo-partida"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg font-semibold text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <Icon name="gamepad" className="h-4 w-4 text-accent" />
+              Equipo
+            </a>
+            <a
+              href="#progreso-partida"
+              className="inline-flex min-h-10 items-center rounded-lg text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              Progreso
+            </a>
+            <a
+              href="#administracion-partida"
+              className="inline-flex min-h-10 items-center rounded-lg text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              Administración
+            </a>
+            {isOwner && (
+              <Link
+                to={`/app/runs/${detail.run.id}/overlays`}
+                className="ml-auto inline-flex min-h-10 items-center gap-2 rounded-lg text-accent hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <Icon name="monitor" className="h-4 w-4" />
+                Editor de overlays
+              </Link>
+            )}
+          </nav>
+
+          <div id="equipo-partida" className="scroll-mt-24">
+            <RunPokemonPanel
+              runId={detail.run.id}
+              onPokemonChange={setTeam}
+              refreshKey={live.pokemon}
+              afterTeam={
+                <section
+                  id="progreso-partida"
+                  aria-label="Progreso de la partida"
+                  className="scroll-mt-24"
+                >
+                  <RunBadgesPanel
+                    key={`badges-${detail.run.id}-${configurationVersion}`}
+                    runId={detail.run.id}
+                    highestTeamLevel={getHighestTeamLevel(team)}
+                    isOwner={isOwner}
+                    refreshKey={live.badges}
+                  />
+                </section>
+              }
+            />
+          </div>
+
+          <section
+            id="administracion-partida"
+            aria-labelledby="run-modules-heading"
+            className="scroll-mt-24 border-t border-border pt-7"
+          >
             <div className="mb-5">
-              <h2 id="run-modules-heading" className="text-2xl font-bold">
-                Tu aventura
+              <h2 id="run-modules-heading" className="font-display text-xl font-semibold">
+                Administración de la partida
               </h2>
 
               <p className="mt-2 text-sm text-text-secondary">
                 {isOwner
-                  ? 'Acá vas a administrar el contenido y el progreso de esta partida.'
+                  ? 'Configurá el juego, gestioná colaboradores y personalizá tus overlays.'
                   : 'Acá podés registrar Pokémon y marcar medallas de esta partida.'}
               </p>
             </div>
@@ -313,19 +378,11 @@ export function RunDetailsPage() {
                 />
               )}
 
-              <RunBadgesPanel
-                key={`badges-${detail.run.id}-${configurationVersion}`}
-                runId={detail.run.id}
-                highestTeamLevel={getHighestTeamLevel(team)}
-                isOwner={isOwner}
-                refreshKey={live.badges}
-              />
-
               {isOwner ? (
                 <CollaboratorsPanel key={`collaborators-${detail.run.id}`} runId={detail.run.id} />
               ) : (
                 <Card className="flex flex-col gap-4 p-6 sm:p-8">
-                  <h3 className="text-xl font-bold">Tu participación</h3>
+                  <h3 className="font-display text-xl font-semibold">Tu participación</h3>
 
                   <p className="text-sm leading-6 text-text-secondary">
                     Sos colaborador de esta partida. Si ya no querés participar, podés salir en
@@ -352,23 +409,23 @@ export function RunDetailsPage() {
               {isOwner && (
                 <Link
                   to={`/app/runs/${detail.run.id}/overlays`}
-                  className="group flex min-h-44 flex-col justify-between gap-5 rounded-card border border-accent/25 bg-surface p-5 transition-colors hover:border-accent/60 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent sm:p-6"
+                  className="group flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent sm:p-6"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div
                       aria-hidden="true"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-2xl text-accent"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-accent/25 bg-accent/10 text-xs font-semibold text-accent"
                     >
-                      ◈
+                      OBS
                     </div>
 
-                    <span className="rounded-full border border-success/25 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
-                      Disponible
-                    </span>
+                    <span className="text-xs text-text-muted">Disponible</span>
                   </div>
 
                   <div>
-                    <h3 className="text-lg font-bold text-text-primary">Overlays para OBS</h3>
+                    <h3 className="font-display text-lg font-semibold text-text-primary">
+                      Overlays para OBS
+                    </h3>
 
                     <p className="mt-2 text-sm leading-6 text-text-secondary">
                       Creá, personalizá y consultá los diseños de tu equipo Pokémon para tus
@@ -385,12 +442,12 @@ export function RunDetailsPage() {
 
               {isOwner &&
                 plannedSections.map((section) => (
-                  <Card key={section.title} className="flex min-h-44 flex-col gap-4">
+                  <Card
+                    key={section.title}
+                    className="flex flex-col gap-3 border-dashed bg-transparent p-4 opacity-75"
+                  >
                     <div className="flex items-start justify-between gap-4">
-                      <div
-                        aria-hidden="true"
-                        className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface-raised text-2xl text-accent"
-                      >
+                      <div aria-hidden="true" className="sr-only">
                         {section.symbol}
                       </div>
 
@@ -410,14 +467,6 @@ export function RunDetailsPage() {
                 ))}
             </div>
           </section>
-
-          <div className="border-t border-white/10 pt-8">
-            <RunPokemonPanel
-              runId={detail.run.id}
-              onPokemonChange={setTeam}
-              refreshKey={live.pokemon}
-            />
-          </div>
         </div>
       )}
     </main>

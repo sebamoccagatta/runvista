@@ -16,9 +16,8 @@ describe('App routing', () => {
   it('renders the landing page at /', () => {
     const html = renderRoute('/');
 
-    expect(html).toContain('Cada aventura');
-    expect(html).toContain('merece ser vista.');
-    expect(html).toContain('Tu equipo Pokémon');
+    expect(html).toContain('Tu próxima run merece una gran escena.');
+    expect(html).toContain('Tu equipo Pokémon de ejemplo');
   });
 
   it('renders the dashboard at /app', () => {
@@ -26,7 +25,7 @@ describe('App routing', () => {
 
     expect(html).toContain('Mis partidas');
     expect(html).toContain('Cargando partidas');
-    expect(html).toContain('Organizá tus aventuras Pokémon');
+    expect(html).toContain('Tu biblioteca de aventuras.');
   });
 
   it('renders the 404 page for unknown routes', () => {

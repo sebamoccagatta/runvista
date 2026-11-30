@@ -68,7 +68,7 @@ afterEach(() => {
   cleanup();
 });
 
-async function openEditor() {
+async function openEditor(openAppearance = true) {
   render(
     <MemoryRouter initialEntries={[`/app/runs/${runId}/overlays`]}>
       <Routes>
@@ -77,7 +77,8 @@ async function openEditor() {
     </MemoryRouter>,
   );
 
-  await screen.findByText('Estilo del equipo');
+  const appearance = await screen.findByText('Apariencia');
+  if (openAppearance) fireEvent.click(appearance);
 }
 
 function field(id: string): HTMLInputElement {
@@ -110,6 +111,22 @@ async function savedLayout(): Promise<OverlayLayout> {
 }
 
 describe('overlay editor: common style', () => {
+  it('lets the user open advanced appearance controls without changing the design', async () => {
+    await openEditor(false);
+
+    expect(screen.getByLabelText('Posición X')).toBeTruthy();
+    const appearance = screen.getByText('Apariencia');
+    expect(appearance.closest('details')?.open).toBe(false);
+
+    fireEvent.click(appearance);
+
+    expect(appearance.closest('details')?.open).toBe(true);
+
+    expect(screen.getByRole('button', { name: 'Restablecer estilo' })).toBeTruthy();
+    expect(field('common-label-size').value).toBe('36');
+    expect(updateRunOverlay).not.toHaveBeenCalled();
+  });
+
   it('shows the common style controls with the current values', async () => {
     await openEditor();
 

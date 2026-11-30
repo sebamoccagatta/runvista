@@ -1,3 +1,4 @@
+import { Icon, buttonStyles } from '@runvista/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -319,17 +320,17 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 sm:px-7 sm:py-7">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link
             to={`/app/runs/${runId}`}
-            className="text-sm font-semibold text-text-secondary hover:text-accent"
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm text-text-secondary hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
           >
-            ← Volver a la partida
+            <Icon name="arrow-left" className="h-4 w-4" /> Volver a la partida
           </Link>
 
-          <h1 className="mt-4 text-3xl font-black tracking-tight sm:text-4xl">
+          <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
             Editor de overlays
           </h1>
 
@@ -338,8 +339,9 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
           </p>
         </div>
 
-        <span className="rounded-full border border-accent/30 bg-accent/10 px-4 py-2 text-xs font-bold text-accent">
-          Editor visual · Beta
+        <span className="inline-flex items-center gap-2 text-xs text-text-secondary">
+          <Icon name="monitor" className="h-4 w-4 text-accent" />
+          Salida para OBS
         </span>
       </div>
 
@@ -348,13 +350,13 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
           Cargando diseños y Pokémon...
         </div>
       ) : loadFailed ? (
-        <div role="alert" className="rounded-card border border-brand/30 bg-surface p-6">
+        <div role="alert" className="rounded-card border border-danger/30 bg-surface p-6">
           {error}
         </div>
       ) : (
         <>
-          <section className="flex flex-wrap items-end gap-3 rounded-card border border-white/10 bg-surface p-4 sm:p-5">
-            <label className="min-w-48 flex-1 space-y-2">
+          <section className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface px-4 py-3">
+            <label className="min-w-0 basis-full space-y-2 sm:min-w-48 sm:max-w-xs sm:flex-1 sm:basis-auto">
               <span className="block text-xs font-semibold text-text-secondary">Diseño actual</span>
 
               <select
@@ -375,16 +377,16 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
 
             <button
               type="button"
-              className={secondaryButton}
+              className={buttonStyles('secondary')}
               disabled={busy || deleteTarget !== null}
               onClick={createDraft}
             >
-              + Nuevo diseño
+              <Icon name="plus" className="h-4 w-4" /> Nuevo diseño
             </button>
 
             <button
               type="button"
-              className={primaryButton}
+              className={`${primaryButton} sm:ml-auto`}
               disabled={
                 busy || deleteTarget !== null || !name.trim() || (!dirty && currentId !== null)
               }
@@ -395,7 +397,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
 
             <button
               type="button"
-              className={`${secondaryButton} border-red-500/40 text-red-400 hover:border-red-500 hover:bg-red-500/10`}
+              className={`${buttonStyles('ghost')} text-danger! hover:bg-danger/10!`}
               disabled={busy || deleteTarget !== null || currentId === null}
               onClick={requestDeletion}
             >
@@ -406,7 +408,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
           {error && (
             <p
               role="alert"
-              className="rounded-xl border border-brand/30 bg-brand/10 p-4 text-sm text-brand"
+              className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
             >
               {error}
             </p>
@@ -428,18 +430,15 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
           )}
 
           <div inert={busy || deleteTarget !== null}>
-            <OverlayAccessActions
-              key={`${runId}:${currentId ?? 'draft'}`}
-              runId={runId}
-              overlayId={currentId}
-            />
-
-            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_296px]">
               {/* Fijo en pantallas anchas: el panel de estilo es largo y así el lienzo
                   sigue a la vista mientras se ajustan los controles. */}
-              <section className="min-w-0 space-y-4 rounded-card border border-white/10 bg-surface p-4 sm:p-6 xl:sticky xl:top-4">
+              <section className="min-w-0 space-y-3 overflow-hidden rounded-xl border border-border bg-[#101116] p-3 sm:p-4 xl:sticky xl:top-24">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-lg font-bold">Vista de edición</h2>
+                  <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
+                    <Icon name="layout" className="h-4 w-4 text-accent" />
+                    Vista de edición
+                  </h2>
 
                   <span className="text-xs text-text-secondary">
                     {dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes'}
@@ -455,9 +454,9 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                 />
               </section>
 
-              <aside className="space-y-5 rounded-card border border-white/10 bg-surface p-5">
+              <aside className="min-w-0 space-y-5 rounded-xl border border-border bg-surface p-4">
                 <div>
-                  <h2 className="text-lg font-bold">Propiedades</h2>
+                  <h2 className="font-display text-lg font-semibold">Propiedades</h2>
                   <p className="mt-1 text-xs text-text-secondary">
                     Ajustá la posición seleccionada.
                   </p>
@@ -491,7 +490,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                         type="button"
                         aria-pressed={selectedSlot === slot}
                         onClick={() => setSelectedSlot(slot)}
-                        className={`min-h-10 rounded-lg border text-sm font-bold ${
+                        className={`min-h-10 rounded-lg border text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
                           selectedSlot === slot
                             ? 'border-accent bg-accent/15 text-accent'
                             : 'border-white/10 text-text-secondary hover:border-white/40'
@@ -505,76 +504,87 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
 
                 {selectedElement && (
                   <>
-                    <div className="grid grid-cols-2 gap-3">
-                      {(
-                        [
-                          ['x', 'Posición X'],
-                          ['y', 'Posición Y'],
-                          ['width', 'Ancho'],
-                          ['height', 'Alto'],
-                        ] as const
-                      ).map(([field, label]) => (
-                        <label key={field} className="space-y-2">
-                          <span className="block text-xs font-semibold text-text-secondary">
-                            {label}
-                          </span>
-                          <input
-                            className={`${inputStyles} px-3`}
-                            type="number"
-                            step={1}
-                            min={field === 'width' || field === 'height' ? 80 : 0}
-                            max={
-                              field === 'width'
-                                ? Math.min(600, 1920 - selectedElement.x)
-                                : field === 'height'
-                                  ? Math.min(600, 1080 - selectedElement.y)
-                                  : field === 'x'
-                                    ? 1920 - selectedElement.width
-                                    : 1080 - selectedElement.height
-                            }
-                            value={selectedElement[field]}
-                            onChange={(event) => {
-                              const value = event.target.valueAsNumber;
-                              if (!Number.isFinite(value)) return;
+                    <details open className="group border-t border-white/10 pt-4">
+                      <summary className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+                        <Icon name="layout" className="h-4 w-4 text-text-secondary" />
+                        Geometría
+                      </summary>
+                      <div className="mt-4 grid grid-cols-2 gap-3">
+                        {(
+                          [
+                            ['x', 'Posición X'],
+                            ['y', 'Posición Y'],
+                            ['width', 'Ancho'],
+                            ['height', 'Alto'],
+                          ] as const
+                        ).map(([field, label]) => (
+                          <label key={field} className="space-y-2">
+                            <span className="block text-xs font-semibold text-text-secondary">
+                              {label}
+                            </span>
+                            <input
+                              className={`${inputStyles} px-3`}
+                              type="number"
+                              step={1}
+                              min={field === 'width' || field === 'height' ? 80 : 0}
+                              max={
+                                field === 'width'
+                                  ? Math.min(600, 1920 - selectedElement.x)
+                                  : field === 'height'
+                                    ? Math.min(600, 1080 - selectedElement.y)
+                                    : field === 'x'
+                                      ? 1920 - selectedElement.width
+                                      : 1080 - selectedElement.height
+                              }
+                              value={selectedElement[field]}
+                              onChange={(event) => {
+                                const value = event.target.valueAsNumber;
+                                if (!Number.isFinite(value)) return;
 
-                              updateElement(selectedSlot, {
-                                [field]: Math.round(value),
-                              });
-                            }}
-                          />
-                        </label>
-                      ))}
-                    </div>
+                                updateElement(selectedSlot, {
+                                  [field]: Math.round(value),
+                                });
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </details>
+                    <details open className="border-t border-white/10 pt-4">
+                      <summary className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+                        <Icon name="gamepad" className="h-4 w-4 text-text-secondary" />
+                        Contenido
+                      </summary>
+                      <fieldset className="mt-4 space-y-3">
+                        <legend className="text-sm font-semibold">Visibilidad</legend>
 
-                    <fieldset className="space-y-3 border-t border-white/10 pt-4">
-                      <legend className="text-sm font-bold">Visibilidad</legend>
-
-                      {(
-                        [
-                          ['visible', 'Mostrar elemento'],
-                          ['showNickname', 'Mostrar apodo'],
-                          ['showSpecies', 'Mostrar especie'],
-                          ['showLevel', 'Mostrar nivel'],
-                        ] as const
-                      ).map(([field, label]) => (
-                        <label
-                          key={field}
-                          className="flex min-h-10 items-center justify-between gap-3 text-sm"
-                        >
-                          <span>{label}</span>
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-accent"
-                            checked={selectedElement[field]}
-                            onChange={(event) =>
-                              updateElement(selectedSlot, {
-                                [field]: event.target.checked,
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                    </fieldset>
+                        {(
+                          [
+                            ['visible', 'Mostrar elemento'],
+                            ['showNickname', 'Mostrar apodo'],
+                            ['showSpecies', 'Mostrar especie'],
+                            ['showLevel', 'Mostrar nivel'],
+                          ] as const
+                        ).map(([field, label]) => (
+                          <label
+                            key={field}
+                            className="flex min-h-10 items-center justify-between gap-3 text-sm"
+                          >
+                            <span>{label}</span>
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-accent"
+                              checked={selectedElement[field]}
+                              onChange={(event) =>
+                                updateElement(selectedSlot, {
+                                  [field]: event.target.checked,
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </fieldset>
+                    </details>
                   </>
                 )}
 
@@ -583,7 +593,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                   className="space-y-3 border-t border-white/10 pt-4"
                 >
                   <div>
-                    <h3 id="badges-block-title" className="text-sm font-bold">
+                    <h3 id="badges-block-title" className="text-sm font-semibold">
                       Medallas
                     </h3>
                     <p className="mt-1 text-xs text-text-secondary">
@@ -606,77 +616,85 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                   </label>
                 </section>
 
-                <section
-                  aria-labelledby="common-style-title"
-                  className="space-y-3 border-t border-white/10 pt-4"
-                >
-                  <div>
-                    <h3 id="common-style-title" className="text-sm font-bold">
-                      Estilo del equipo
-                    </h3>
-                    <p className="mt-1 text-xs text-text-secondary">
-                      Se aplica a las seis posiciones.
-                    </p>
-                  </div>
+                <details className="border-t border-white/10 pt-4">
+                  <summary className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+                    <Icon name="palette" className="h-4 w-4 text-text-secondary" />
+                    Apariencia
+                  </summary>
+                  <div className="mt-4 space-y-5">
+                    <section
+                      aria-labelledby="common-style-title"
+                      className="space-y-3 border-t border-white/10 pt-4"
+                    >
+                      <div>
+                        <h3 id="common-style-title" className="text-sm font-semibold">
+                          Estilo del equipo
+                        </h3>
+                        <p className="mt-1 text-xs text-text-secondary">
+                          Se aplica a las seis posiciones.
+                        </p>
+                      </div>
 
-                  <OverlayStyleControls
-                    idPrefix="common"
-                    style={layout.style}
-                    onChange={updateCommonStyle}
-                  />
-
-                  <button
-                    type="button"
-                    className={`${secondaryButton} w-full`}
-                    onClick={resetCommonStyle}
-                  >
-                    Restablecer estilo
-                  </button>
-                </section>
-
-                {selectedElement && (
-                  <section
-                    aria-labelledby="slot-style-title"
-                    className="space-y-3 border-t border-white/10 pt-4"
-                  >
-                    <div>
-                      <h3 id="slot-style-title" className="text-sm font-bold">
-                        Estilo de la posición {selectedSlot}
-                      </h3>
-                      <p className="mt-1 text-xs text-text-secondary">
-                        Cambiá solo lo que quieras distinto del estilo del equipo.
-                      </p>
-                    </div>
-
-                    <label className="flex min-h-10 items-center justify-between gap-3 text-sm">
-                      <span>Personalizar esta posición</span>
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-accent"
-                        checked={selectedElement.style !== undefined}
-                        onChange={(event) =>
-                          setElementStyle(selectedSlot, event.target.checked ? {} : undefined)
-                        }
-                      />
-                    </label>
-
-                    {selectedElement.style !== undefined && (
                       <OverlayStyleControls
-                        idPrefix={`slot-${selectedSlot}`}
-                        style={resolveElementStyle(layout, selectedElement)}
-                        onChange={(group, changes) =>
-                          updateElementStyle(selectedSlot, group, changes)
-                        }
-                        overridden={{
-                          card: selectedElement.style.card !== undefined,
-                          label: selectedElement.style.label !== undefined,
-                          ball: selectedElement.style.ball !== undefined,
-                        }}
-                        onResetGroup={(group) => resetElementStyleGroup(selectedSlot, group)}
+                        idPrefix="common"
+                        style={layout.style}
+                        onChange={updateCommonStyle}
                       />
+
+                      <button
+                        type="button"
+                        className={`${secondaryButton} w-full`}
+                        onClick={resetCommonStyle}
+                      >
+                        Restablecer estilo
+                      </button>
+                    </section>
+
+                    {selectedElement && (
+                      <section
+                        aria-labelledby="slot-style-title"
+                        className="space-y-3 border-t border-white/10 pt-4"
+                      >
+                        <div>
+                          <h3 id="slot-style-title" className="text-sm font-semibold">
+                            Estilo de la posición {selectedSlot}
+                          </h3>
+                          <p className="mt-1 text-xs text-text-secondary">
+                            Cambiá solo lo que quieras distinto del estilo del equipo.
+                          </p>
+                        </div>
+
+                        <label className="flex min-h-10 items-center justify-between gap-3 text-sm">
+                          <span>Personalizar esta posición</span>
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-accent"
+                            checked={selectedElement.style !== undefined}
+                            onChange={(event) =>
+                              setElementStyle(selectedSlot, event.target.checked ? {} : undefined)
+                            }
+                          />
+                        </label>
+
+                        {selectedElement.style !== undefined && (
+                          <OverlayStyleControls
+                            idPrefix={`slot-${selectedSlot}`}
+                            style={resolveElementStyle(layout, selectedElement)}
+                            onChange={(group, changes) =>
+                              updateElementStyle(selectedSlot, group, changes)
+                            }
+                            overridden={{
+                              card: selectedElement.style.card !== undefined,
+                              label: selectedElement.style.label !== undefined,
+                              ball: selectedElement.style.ball !== undefined,
+                            }}
+                            onResetGroup={(group) => resetElementStyleGroup(selectedSlot, group)}
+                          />
+                        )}
+                      </section>
                     )}
-                  </section>
-                )}
+                  </div>
+                </details>
 
                 <button
                   type="button"
@@ -686,6 +704,13 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                   Restablecer distribución
                 </button>
               </aside>
+            </div>
+            <div className="mt-6 border-t border-white/10 pt-5">
+              <OverlayAccessActions
+                key={`${runId}:${currentId ?? 'draft'}`}
+                runId={runId}
+                overlayId={currentId}
+              />
             </div>
           </div>
         </>

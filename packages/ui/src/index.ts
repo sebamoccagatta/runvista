@@ -1,4 +1,7 @@
-export { Button } from './components/Button';
+export { Button, buttonStyles } from './components/Button';
+export { Icon } from './components/Icon';
+export type { IconName, IconProps } from './components/Icon';
+export { BrandMark } from './components/BrandMark';
 export type { ButtonProps } from './components/Button';
 
 export { Badge } from './components/Badge';

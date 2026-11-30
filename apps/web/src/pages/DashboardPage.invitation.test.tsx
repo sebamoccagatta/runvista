@@ -61,7 +61,7 @@ describe('DashboardPage resuming an invitation', () => {
       expect(listRuns).toHaveBeenCalled();
     });
 
-    expect(await screen.findByText('Sin partidas')).toBeDefined();
+    expect(await screen.findByText('Sin partidas todavía')).toBeDefined();
     expect(screen.queryByText('Invitación abierta')).toBeNull();
   });
 

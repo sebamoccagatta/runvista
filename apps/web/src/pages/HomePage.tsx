@@ -1,139 +1,200 @@
+import { BrandMark, buttonStyles, Icon, type IconName } from '@runvista/ui';
 import { Link } from 'react-router';
-import { Badge, Card, PartyPreview, type PokemonCardData } from '@runvista/ui';
 
-const exampleParty: (PokemonCardData | null)[] = [
+const team = [
+  { name: 'Verdín', level: 24, species: 'Bulbasaur', id: 1 },
+  { name: 'Ignis', level: 42, species: 'Charizard', id: 6 },
+  { name: 'Chispa', level: 18, species: 'Pikachu', id: 25 },
+];
+
+const features: { icon: IconName; title: string; description: string }[] = [
   {
-    id: 1,
-    species: 'Bulbasaur',
-    nickname: 'Verdín',
-    level: 24,
-    types: ['grass', 'poison'],
-    imageUrl:
-      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/1.png',
+    icon: 'library',
+    title: 'Tu partida, en orden.',
+    description:
+      'Equipo, caja, bajas y medallas. El recorrido completo de tu desafío Pokémon, sin perder el hilo.',
   },
   {
-    id: 6,
-    species: 'Charizard',
-    nickname: 'Ignis',
-    level: 42,
-    types: ['fire', 'flying'],
-    imageUrl:
-      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/6.png',
+    icon: 'layout',
+    title: 'Tu escena, a tu manera.',
+    description:
+      'Distribuí el equipo, ajustá su estilo y llevá el overlay a OBS con una fuente de navegador.',
   },
   {
-    id: 25,
-    species: 'Pikachu',
-    nickname: 'Chispa',
-    level: 18,
-    types: ['electric'],
-    imageUrl:
-      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png',
+    icon: 'users',
+    title: 'Tu gente, cerca.',
+    description:
+      'Invitá colaboradores a tu partida. Los cambios del equipo llegan al overlay automáticamente.',
   },
 ];
 
-const features = [
-  {
-    number: '01',
-    title: 'Tu equipo, siempre visible',
-    description: 'Mostrá a tus Pokémon, sus apodos y el progreso de tu aventura.',
-  },
-  {
-    number: '02',
-    title: 'Partidas organizadas',
-    description: 'Un espacio para gestionar tus desafíos y seguir cada recorrido.',
-  },
-  {
-    number: '03',
-    title: 'Preparado para streaming',
-    description: 'Una plataforma diseñada para evolucionar hacia overlays de OBS.',
-  },
-];
+function BroadcastDemo() {
+  return (
+    <figure className="m-0 min-w-0" aria-labelledby="demo-caption">
+      <div className="broadcast-demo">
+        <div className="demo-toolbar">
+          <span className="demo-toolbar-label">
+            <Icon name="monitor" />
+            <strong>Escena de transmisión</strong>
+            <span>/</span>
+            <span>Mi aventura</span>
+          </span>
+          <span className="demo-toolbar-status">Vista de ejemplo</span>
+        </div>
+        <div className="demo-body">
+          <div className="demo-stage">
+            <svg
+              className="demo-stage-art"
+              viewBox="0 0 900 450"
+              preserveAspectRatio="xMidYMid slice"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path fill="#292b3c" d="M0 0h900v450H0z" />
+              <circle cx="565" cy="112" r="52" fill="#b9b2d9" />
+              <path
+                d="m-90 348 221-185 156 119L489 83l217 202 110-122 173 213v74H-90Z"
+                fill="#44445b"
+              />
+              <path
+                d="m-60 429 272-177 140 142 215-145 171 122 170-92 98 150H-60Z"
+                fill="#30384b"
+              />
+              <path
+                d="M472 450c-87-61-141-68-150-100s56-53 63-87c9-43-56-77-56-77"
+                stroke="#8e858b"
+                strokeWidth="28"
+              />
+              <path d="M0 400c175-56 262 49 421 4 200-58 310-42 479-25v71H0Z" fill="#202a37" />
+              <path
+                d="M50 80h24M62 68v24M750 97h12M756 91v12M707 47h8M711 43v8"
+                stroke="#d5cce3"
+                strokeOpacity=".45"
+              />
+            </svg>
+            <p className="demo-stage-title">La aventura continúa.</p>
+            <span className="demo-stage-caption">Escena ilustrativa</span>
+            <div className="demo-team" aria-label="Tu equipo Pokémon de ejemplo">
+              {team.map((member) => (
+                <div key={member.id} className="demo-member">
+                  <img
+                    src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${member.id}.png`}
+                    alt={member.species}
+                    width="60"
+                    height="58"
+                  />
+                  <span>{member.name}</span>
+                  <small>Nv. {member.level}</small>
+                </div>
+              ))}
+              {[4, 5, 6].map((slot) => (
+                <div
+                  className="demo-member demo-member-empty"
+                  key={slot}
+                  aria-label={`Posición ${slot} libre`}
+                >
+                  <span>+</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <aside className="demo-inspector" aria-label="Detalles del ejemplo">
+            <div>
+              <h3>Una run con tu sello.</h3>
+              <p>Lo que importa de tu partida, dentro de tu transmisión.</p>
+            </div>
+            <div>
+              <div className="demo-progress-label">
+                <span>Medallas</span>
+                <span>3 de 8</span>
+              </div>
+              <div className="demo-badges" aria-hidden="true">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <span className="demo-badge" data-earned={i < 3} key={i} />
+                ))}
+              </div>
+            </div>
+            <div className="demo-field">
+              <span>Equipo</span>
+              <span>3 / 6</span>
+            </div>
+            <div className="demo-field">
+              <span>Salida</span>
+              <span>Overlay OBS</span>
+            </div>
+            <div className="mt-auto flex items-center gap-2 text-[11px] text-[#b2b4c5]">
+              <BrandMark width="21" height="21" className="text-[#ffbe98]" />
+              Hecho con Runvista
+            </div>
+          </aside>
+        </div>
+      </div>
+      <figcaption id="demo-caption" className="demo-caption">
+        <span>Ejemplo visual del módulo Pokémon. Datos de demostración.</span>
+        <span>Diseñá tu overlay en Runvista.</span>
+      </figcaption>
+    </figure>
+  );
+}
 
 export function HomePage() {
   return (
     <main>
-      <section className="relative overflow-hidden px-5 pt-24 pb-16 sm:py-28">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-brand/10 blur-3xl"
-        />
-
-        <div className="relative mx-auto max-w-6xl">
-          <div className="max-w-3xl">
-            <Badge tone="accent">Pokémon · Streaming · Adventures</Badge>
-
-            <h1 className="mt-7 text-5xl leading-tight font-black tracking-tight sm:text-7xl">
-              Cada aventura
-              <span className="block text-brand">merece ser vista.</span>
-            </h1>
-
-            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-text-secondary">
-              Organizá tus equipos Pokémon, seguí tus desafíos y prepará tus aventuras para
-              compartirlas en directo.
+      <section className="landing-hero" aria-labelledby="landing-title">
+        <div className="landing-intro">
+          <h1 id="landing-title" className="landing-title">
+            Tu próxima run merece una gran escena.
+          </h1>
+          <div>
+            <p className="landing-copy m-0">
+              Dale un lugar a la historia que estás jugando. Organizá tu desafío, creá su overlay y
+              compartí cada avance con tu comunidad.
             </p>
-
-            <div className="mt-9 flex flex-wrap gap-3">
-              <Link
-                to="/app"
-                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-6 text-sm font-bold text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                Explorar Runvista
+            <div className="landing-actions">
+              <Link to="/app" className={buttonStyles('primary')}>
+                Entrar a mi estudio
+                <Icon name="arrow-right" width="17" height="17" />
               </Link>
-
-              <a
-                href="#caracteristicas"
-                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-surface px-6 text-sm font-bold text-text-primary transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                Conocer la plataforma
+              <a href="#caracteristicas" className="landing-text-link">
+                Conocer Runvista
               </a>
             </div>
-
-            <p className="mt-5 text-xs text-text-secondary">
-              Versión en desarrollo · Funcionalidades en construcción
+            <p className="mt-3 text-[11px] text-text-secondary">
+              Acceso con Twitch. Hoy, para tus partidas Pokémon.
             </p>
           </div>
-
-          <div className="mt-16">
-            <Card elevated className="overflow-hidden">
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold tracking-widest text-accent uppercase">
-                    Vista previa
-                  </p>
-                  <h2 className="mt-2 text-xl font-bold">Tu equipo Pokémon</h2>
-                </div>
-
-                <Badge tone="success">Demo visual</Badge>
-              </div>
-
-              <PartyPreview pokemon={exampleParty} />
-            </Card>
-          </div>
         </div>
+        <BroadcastDemo />
       </section>
-
       <section
         id="caracteristicas"
-        className="scroll-mt-20 border-t border-white/10 bg-surface/40 px-5 py-20"
+        className="landing-capabilities scroll-mt-28"
+        aria-labelledby="capabilities-heading"
       >
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-10">
-            <Badge tone="brand">La plataforma</Badge>
-            <h2 className="mt-4 text-3xl font-black sm:text-4xl">Diseñada para tus desafíos</h2>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-3">
-            {features.map((feature) => (
-              <Card key={feature.number} className="h-full">
-                <span className="text-sm font-black text-accent">{feature.number}</span>
-                <h3 className="mt-5 text-xl font-bold">{feature.title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-text-secondary">
-                  {feature.description}
-                </p>
-              </Card>
-            ))}
-          </div>
+        <h2 id="capabilities-heading">
+          Vos jugás.
+          <br />
+          Tu historia se ve.
+        </h2>
+        <div className="landing-feature-list">
+          {features.map((feature) => (
+            <article key={feature.title}>
+              <Icon name={feature.icon} width="25" height="25" />
+              <h3>{feature.title}</h3>
+              <p>{feature.description}</p>
+            </article>
+          ))}
         </div>
+      </section>
+      <section className="landing-bottom" aria-labelledby="start-heading">
+        <div>
+          <h2 id="start-heading">La próxima escena es tuya.</h2>
+          <p>Empezá por una partida. Hacé visible cada avance.</p>
+        </div>
+        <Link to="/app" className={buttonStyles('primary')}>
+          Ir a mis partidas
+          <Icon name="arrow-right" width="17" height="17" />
+        </Link>
       </section>
     </main>
   );

@@ -9,9 +9,8 @@ export function Card({ elevated = false, className = '', children, ...props }: C
     <div
       {...props}
       className={[
-        'rounded-card border border-white/10 p-6',
-        'transition-colors duration-200',
-        elevated ? 'bg-surface-raised shadow-xl shadow-black/15' : 'bg-surface',
+        'rounded-card border border-border/60 p-6',
+        elevated ? 'bg-surface-raised' : 'bg-surface',
         className,
       ].join(' ')}
     >

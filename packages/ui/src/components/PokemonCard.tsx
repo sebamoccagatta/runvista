@@ -33,7 +33,7 @@ const conditionLabels: Record<PokemonCondition, string> = {
 const conditionTones = {
   active: 'success',
   fainted: 'accent',
-  deceased: 'brand',
+  deceased: 'danger',
 } as const;
 
 function getHpPercentage(current: number, max: number) {
@@ -55,7 +55,7 @@ export function PokemonCard({ pokemon, className = '' }: PokemonCardProps) {
     hpPercentage === null
       ? ''
       : hpPercentage <= 20
-        ? 'bg-brand'
+        ? 'bg-danger'
         : hpPercentage <= 50
           ? 'bg-accent'
           : 'bg-success';

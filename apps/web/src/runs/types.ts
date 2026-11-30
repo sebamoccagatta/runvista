@@ -1,3 +1,5 @@
+import { buttonStyles } from '@runvista/ui';
+
 export const RUN_STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED', 'ABANDONED'] as const;
 
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -48,19 +50,9 @@ export const RUN_STATUS_STYLES: Record<RunStatus, string> = {
   ABANDONED: 'border-red-400/20 bg-red-400/10 text-red-300',
 };
 
-export const primaryButton =
-  'inline-flex min-h-11 items-center justify-center rounded-xl ' +
-  'bg-brand px-5 py-2.5 text-sm font-bold text-white ' +
-  'transition-colors hover:bg-brand-hover ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
-  'focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
+export const primaryButton = buttonStyles('primary');
 
-export const secondaryButton =
-  'inline-flex min-h-11 items-center justify-center rounded-xl ' +
-  'border border-white/15 px-5 py-2.5 text-sm font-semibold ' +
-  'text-text-secondary transition-colors hover:bg-white/5 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
-  'focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
+export const secondaryButton = buttonStyles('secondary');
 
 export const inputStyles =
   'w-full rounded-xl border border-white/15 bg-canvas px-4 py-3 ' +

@@ -1,3 +1,4 @@
+import { buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -176,7 +177,7 @@ export function AcceptInvitationPage() {
 
             <a
               href="/api/auth/twitch/login"
-              className={`${primaryButton} mt-7`}
+              className={buttonStyles('twitch')}
               onClick={() => savePendingInvitation(token)}
             >
               Iniciar con Twitch
