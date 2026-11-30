@@ -15,12 +15,14 @@ class FakeEventSource {
   static readonly CLOSED = 2;
   static instances: FakeEventSource[] = [];
 
+  readonly url: string;
   readyState = FakeEventSource.OPEN;
   closed = false;
 
   private readonly listeners = new Map<string, Array<() => void>>();
 
-  constructor(readonly url: string) {
+  constructor(url: string) {
+    this.url = url;
     FakeEventSource.instances.push(this);
   }
 
