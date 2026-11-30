@@ -43,6 +43,7 @@ function createDatabase() {
       runPokemon: {
         findFirst: findPokemon,
         create: createPokemon,
+        count: vi.fn().mockResolvedValue(0),
         update: updatePokemon,
       },
     }),

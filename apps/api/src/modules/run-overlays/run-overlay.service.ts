@@ -2,6 +2,8 @@ import { upgradeLayout, type OverlayLayout } from '@runvista/overlay-engine';
 
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 
+import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
+
 import {
   createRunOverlaySchema,
   updateRunOverlaySchema,
@@ -102,6 +104,12 @@ export class RunOverlayService {
 
         if (!run) {
           return { found: false as const };
+        }
+
+        const existing = await tx.runOverlay.count({ where: { runId } });
+
+        if (existing >= QUOTAS.overlaysPerRun) {
+          throw new QuotaExceededError('OVERLAYS', QUOTAS.overlaysPerRun);
         }
 
         const overlay = await tx.runOverlay.create({

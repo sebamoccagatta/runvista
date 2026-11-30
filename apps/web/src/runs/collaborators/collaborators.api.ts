@@ -31,12 +31,9 @@ export interface InvitationPreview {
 
 /** Error de la API con el código que explica el motivo, por ejemplo `ALREADY_MEMBER`. */
 export class CollaboratorApiError extends RunApiError {
-  readonly code: string | null;
-
   constructor(message: string, status: number, code: string | null) {
-    super(message, status);
+    super(message, status, code);
     this.name = 'CollaboratorApiError';
-    this.code = code;
   }
 }
 

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../app.js';
 import { overlayEventBus } from '../run-overlays/overlay-events.js';
+import { OVERLAY_STREAM_CONFIG } from '../run-overlays/overlay-stream.config.js';
+import { streamConnectionLimiter } from '../../security/connection-limit.js';
 
 const actorId = '550e8400-e29b-41d4-a716-446655440000';
 const otherUserId = '990e8400-e29b-41d4-a716-446655440000';
@@ -231,6 +233,48 @@ describe('GET /api/runs/:runId/events', () => {
     expect(await client.readEvent()).toBe('access-revoked');
 
     await client.expectEnd();
+  });
+
+  it('limits how many connections one user can hold, and frees the slot when one closes', async () => {
+    const { app } = createTestApp();
+    const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
+
+    const limit = OVERLAY_STREAM_CONFIG.maxMemberConnectionsPerUser;
+    const aborts: AbortController[] = [];
+
+    for (let index = 0; index < limit; index += 1) {
+      const controller = new AbortController();
+
+      aborts.push(controller);
+
+      const response = await fetch(`${baseUrl}/api/runs/${runId}/events`, {
+        signal: controller.signal,
+      });
+
+      expect(response.status).toBe(200);
+    }
+
+    const overLimit = await fetch(`${baseUrl}/api/runs/${runId}/events`);
+
+    expect(overLimit.status).toBe(429);
+    expect(overLimit.headers.get('retry-after')).toBe(
+      String(OVERLAY_STREAM_CONFIG.retryAfterSeconds),
+    );
+    expect(await overLimit.json()).toEqual({ error: 'RUN_EVENTS_CONNECTION_LIMIT' });
+
+    // Al cerrarse una conexión, el cupo vuelve a estar disponible.
+    aborts[0]!.abort();
+
+    await vi.waitFor(() => {
+      expect(streamConnectionLimiter.count(`member:${actorId}`)).toBe(limit - 1);
+    });
+
+    const afterRelease = await fetch(`${baseUrl}/api/runs/${runId}/events`);
+
+    expect(afterRelease.status).toBe(200);
+
+    aborts.forEach((controller) => controller.abort());
+    await afterRelease.body?.cancel();
   });
 
   it('does not leave the stream open when access is lost while connecting', async () => {

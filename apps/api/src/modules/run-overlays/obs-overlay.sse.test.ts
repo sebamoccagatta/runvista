@@ -247,6 +247,43 @@ describe('OBS SSE integration', () => {
     });
   });
 
+  it('limits the connections of a single overlay and leaves the others unaffected', async () => {
+    const { app, service } = createTestApp();
+    const baseUrl = await startServer(app);
+
+    const limit = OVERLAY_STREAM_CONFIG.maxConnectionsPerOverlay;
+    const aborts: AbortController[] = [];
+
+    for (let index = 0; index < limit; index += 1) {
+      const controller = new AbortController();
+
+      aborts.push(controller);
+
+      const response = await fetch(`${baseUrl}/api/obs/overlays/${token}/events`, {
+        signal: controller.signal,
+      });
+
+      expect(response.status).toBe(200);
+    }
+
+    const overLimit = await fetch(`${baseUrl}/api/obs/overlays/${token}/events`);
+
+    expect(overLimit.status).toBe(429);
+    expect(await overLimit.json()).toEqual({ error: 'OVERLAY_CONNECTION_LIMIT' });
+
+    // Otro overlay del mismo run sigue pudiendo conectarse.
+    const otherOverlayId = 'aa0e8400-e29b-41d4-a716-446655440000';
+
+    service.getObsStreamAccess.mockResolvedValue({ overlayId: otherOverlayId, runId });
+
+    const other = await fetch(`${baseUrl}/api/obs/overlays/${'c'.repeat(64)}/events`);
+
+    expect(other.status).toBe(200);
+
+    aborts.forEach((controller) => controller.abort());
+    await other.body?.cancel();
+  });
+
   it('does not notify an overlay about another run', async () => {
     const { app } = createTestApp();
     const baseUrl = await startServer(app);

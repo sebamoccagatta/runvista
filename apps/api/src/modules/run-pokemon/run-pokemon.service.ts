@@ -2,6 +2,8 @@ import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
+
 import { requireRunAction } from '../runs/run-access.js';
 
 import {
@@ -61,6 +63,12 @@ export class RunPokemonService {
 
         if (!role) {
           return { found: false as const };
+        }
+
+        const existing = await tx.runPokemon.count({ where: { runId } });
+
+        if (existing >= QUOTAS.pokemonPerRun) {
+          throw new QuotaExceededError('POKEMON', QUOTAS.pokemonPerRun);
         }
 
         const pokemon = await tx.runPokemon.create({

@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 
 import { buildApp } from './app.js';
 import { createPrismaClient } from './db/prisma.js';
-import { resolveServerSecurityConfig } from './server.config.js';
+import { resolveServerSecurityConfig, resolveTrustProxy } from './server.config.js';
 
 import { AuthLoginService } from './modules/auth/auth.login-service.js';
 import { AuthSessionService } from './modules/auth/auth.session-service.js';
@@ -96,8 +96,14 @@ async function resolveActorId(request: FastifyRequest): Promise<string | null> {
   return user?.id ?? null;
 }
 
+const trustedProxies = resolveTrustProxy(process.env);
+
 const app = buildApp({
   allowedOrigins,
+
+  // Límite de solicitudes por IP. Cuenta con la IP real solo si TRUST_PROXY es correcto.
+  rateLimit: {},
+  trustProxy: trustedProxies > 0 ? trustedProxies : false,
 
   auth: {
     twitchConfig,

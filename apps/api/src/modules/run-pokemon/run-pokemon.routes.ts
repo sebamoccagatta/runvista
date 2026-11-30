@@ -1,3 +1,4 @@
+import { QuotaExceededError } from '../../security/quotas.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import {
@@ -121,6 +122,14 @@ export function createRunPokemonRoutes({
         if (error instanceof TeamSlotOccupiedError) {
           return reply.code(409).send({
             error: 'TEAM_SLOT_OCCUPIED',
+          });
+        }
+
+        if (error instanceof QuotaExceededError) {
+          return reply.code(409).send({
+            error: 'QUOTA_EXCEEDED',
+            resource: error.resource,
+            limit: error.limit,
           });
         }
 

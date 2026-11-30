@@ -1,3 +1,4 @@
+import { QuotaExceededError } from '../../security/quotas.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { createRunSchema, runIdParamsSchema, updateRunSchema } from './run.schemas.js';
@@ -42,9 +43,21 @@ export function createRunRoutes({
         });
       }
 
-      const run = await service.create(request.actorId!, parsed.data);
+      try {
+        const run = await service.create(request.actorId!, parsed.data);
 
-      return reply.code(201).send(run);
+        return reply.code(201).send(run);
+      } catch (error) {
+        if (error instanceof QuotaExceededError) {
+          return reply.code(409).send({
+            error: 'QUOTA_EXCEEDED',
+            resource: error.resource,
+            limit: error.limit,
+          });
+        }
+
+        throw error;
+      }
     });
 
     app.get('/api/runs', async (request) => {

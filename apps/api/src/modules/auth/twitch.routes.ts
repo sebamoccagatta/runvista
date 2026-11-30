@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 import cookie from '@fastify/cookie';
 import type { FastifyPluginAsync } from 'fastify';
@@ -24,14 +24,6 @@ export interface TwitchAuthRoutesOptions {
   config: TwitchConfig;
   loginService?: Pick<AuthLoginService, 'completeTwitchLogin'>;
   successRedirectUrl?: string;
-}
-
-function isMatchingState(receivedState: string, expectedState: string | undefined): boolean {
-  if (!expectedState || !statePattern.test(receivedState) || !statePattern.test(expectedState)) {
-    return false;
-  }
-
-  return timingSafeEqual(Buffer.from(receivedState, 'hex'), Buffer.from(expectedState, 'hex'));
 }
 
 function validateRedirectUrl(redirectUrl: string | undefined): string | undefined {
@@ -75,11 +67,12 @@ export function createTwitchAuthRoutes({
     });
 
     app.get('/api/auth/twitch/login', async (_request, reply) => {
-      const state = stateStore.issue();
+      // No guarda nada en el servidor: el estado pendiente viaja en la cookie firmada.
+      const { state, cookieValue } = stateStore.issue();
 
       reply.header('Cache-Control', 'no-store');
 
-      reply.setCookie(TWITCH_STATE_COOKIE, state, {
+      reply.setCookie(TWITCH_STATE_COOKIE, cookieValue, {
         httpOnly: true,
         secure: secureCookies,
         sameSite: 'lax',
@@ -113,8 +106,7 @@ export function createTwitchAuthRoutes({
 
       if (
         !unsignedCookie.valid ||
-        !isMatchingState(parsed.data.state, unsignedCookie.value) ||
-        !stateStore.consume(parsed.data.state)
+        !stateStore.consume(unsignedCookie.value ?? undefined, parsed.data.state)
       ) {
         return reply.code(400).send({
           error: 'INVALID_OAUTH_STATE',

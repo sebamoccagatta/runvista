@@ -40,6 +40,7 @@ function createMockDatabase() {
       },
       runPokemon: {
         create: createPokemon,
+        count: vi.fn().mockResolvedValue(0),
       },
     }),
   );

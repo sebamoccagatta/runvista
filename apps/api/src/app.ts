@@ -45,6 +45,8 @@ import {
   type ObsOverlayRoutesDependencies,
 } from './modules/run-overlays/obs-overlay.routes.js';
 
+import { createRateLimitHook, type RateLimitOptions } from './security/rate-limit.js';
+
 export interface BuildAppOptions {
   auth?: AuthRoutesOptions;
   runs?: RunRoutesDependencies;
@@ -57,9 +59,34 @@ export interface BuildAppOptions {
   runOverlays?: RunOverlayRoutesDependencies;
   obsOverlays?: ObsOverlayRoutesDependencies;
   allowedOrigins?: readonly string[];
+  /**
+   * Límite de solicitudes por IP. Sin esta opción no se limita nada (como en las pruebas);
+   * el servidor real siempre la activa.
+   */
+  rateLimit?: RateLimitOptions;
+  /**
+   * Cuántos proxies de confianza hay delante de la API. Define de dónde sale la IP real
+   * del cliente: sin esto, detrás de un proxy todos compartirían la misma IP.
+   */
+  trustProxy?: boolean | number;
 }
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Fastify ignora `trustProxy` cuando es un número: `request.ip` seguiría siendo la del
+ * proxy y todos los clientes compartirían el mismo contador de límites. La forma de
+ * función sí lo respeta, así que "N proxies" se traduce a "confiar en los primeros N saltos".
+ */
+function toTrustProxySetting(
+  value: boolean | number,
+): boolean | ((address: string, hop: number) => boolean) {
+  if (typeof value === 'number') {
+    return value > 0 ? (_address, hop) => hop < value : false;
+  }
+
+  return value;
+}
 
 // Las invitaciones se aceptan con una escritura fuera de /api/runs: también necesitan
 // la verificación de origen.
@@ -86,6 +113,10 @@ function safeLogPath(url: string): string {
 
 export function buildApp(options: BuildAppOptions = {}) {
   const app = Fastify({
+    ...(options.trustProxy !== undefined && {
+      trustProxy: toTrustProxySetting(options.trustProxy),
+    }),
+
     logger: {
       level: 'info',
 
@@ -104,6 +135,10 @@ export function buildApp(options: BuildAppOptions = {}) {
       },
     },
   });
+
+  if (options.rateLimit) {
+    app.addHook('onRequest', createRateLimitHook(options.rateLimit));
+  }
 
   app.addHook('onRequest', async (request, reply) => {
     if (

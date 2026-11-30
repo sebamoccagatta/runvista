@@ -1,6 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveServerSecurityConfig } from './server.config.js';
+import { resolveServerSecurityConfig, resolveTrustProxy } from './server.config.js';
+
+describe('Trusted proxy configuration', () => {
+  it('trusts no proxy by default in development', () => {
+    expect(resolveTrustProxy({ NODE_ENV: 'development' })).toBe(0);
+    expect(resolveTrustProxy({})).toBe(0);
+  });
+
+  it('requires an explicit value in production', () => {
+    expect(() => resolveTrustProxy({ NODE_ENV: 'production' })).toThrow(
+      'TRUST_PROXY is required in production',
+    );
+    expect(() => resolveTrustProxy({ NODE_ENV: 'production', TRUST_PROXY: ' ' })).toThrow(
+      'TRUST_PROXY is required in production',
+    );
+  });
+
+  it('accepts zero in production when the API receives traffic directly', () => {
+    expect(resolveTrustProxy({ NODE_ENV: 'production', TRUST_PROXY: '0' })).toBe(0);
+  });
+
+  it('accepts the number of proxies in front of the API', () => {
+    expect(resolveTrustProxy({ NODE_ENV: 'production', TRUST_PROXY: '1' })).toBe(1);
+  });
+
+  it('rejects values that could trust every forwarded address', () => {
+    for (const value of ['true', '-1', '1.5', 'a', '6', '999']) {
+      expect(() => resolveTrustProxy({ TRUST_PROXY: value })).toThrow('TRUST_PROXY must be');
+    }
+  });
+});
 
 describe('Server security configuration', () => {
   it('uses localhost defaults in development', () => {

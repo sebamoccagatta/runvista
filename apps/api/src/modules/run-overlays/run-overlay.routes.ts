@@ -1,3 +1,4 @@
+import { QuotaExceededError } from '../../security/quotas.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { z } from 'zod';
@@ -100,6 +101,14 @@ export function createRunOverlayRoutes({
         if (error instanceof OverlayNameConflictError) {
           return reply.code(409).send({
             error: 'OVERLAY_NAME_CONFLICT',
+          });
+        }
+
+        if (error instanceof QuotaExceededError) {
+          return reply.code(409).send({
+            error: 'QUOTA_EXCEEDED',
+            resource: error.resource,
+            limit: error.limit,
           });
         }
 

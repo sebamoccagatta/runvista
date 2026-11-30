@@ -2,7 +2,7 @@ import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
-import { RunApiError } from '../api/runs.api';
+import { RATE_LIMITED_MESSAGE, RunApiError, readErrorCode } from '../api/runs.api';
 
 export const POKEMON_STATUSES = ['TEAM', 'BOX', 'FAINTED'] as const;
 
@@ -111,7 +111,11 @@ async function request(path: string, options: RequestInit = {}): Promise<unknown
   });
 
   if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
+    throw new RunApiError(
+      `La API respondió con HTTP ${response.status}`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   return response.json();
@@ -237,8 +241,16 @@ export function getPokemonErrorMessage(error: unknown): string {
       return 'La partida o el Pokémon ya no está disponible.';
     }
 
+    if (error.status === 409 && error.code === 'QUOTA_EXCEEDED') {
+      return 'Esta partida llegó al máximo de Pokémon registrados.';
+    }
+
     if (error.status === 409) {
       return 'Esa posición del equipo ya está ocupada.';
+    }
+
+    if (error.status === 429) {
+      return RATE_LIMITED_MESSAGE;
     }
   }
 
