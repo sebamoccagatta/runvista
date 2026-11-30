@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 import { getPokemonSpecies } from '@runvista/pokemon/species';
@@ -25,6 +25,11 @@ interface RunPokemonPanelProps {
    * Debe ser una referencia estable.
    */
   onPokemonChange?: (pokemon: RunPokemon[]) => void;
+  /**
+   * Sube cuando otra persona cambió los Pokémon de la partida. Cada cambio vuelve a pedir
+   * la lista, en silencio: no muestra "Cargando" ni reemplaza lo que ya se ve por un error.
+   */
+  refreshKey?: number;
 }
 
 const TEAM_SLOTS = [1, 2, 3, 4, 5, 6] as const;
@@ -219,8 +224,9 @@ function EmptyTeamSlot({ slot }: EmptyTeamSlotProps) {
   );
 }
 
-function RunPokemonPanelContent({ runId, onPokemonChange }: RunPokemonPanelProps) {
+function RunPokemonPanelContent({ runId, onPokemonChange, refreshKey = 0 }: RunPokemonPanelProps) {
   const [pokemon, setPokemon] = useState<RunPokemon[]>([]);
+  const loadedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -237,20 +243,23 @@ function RunPokemonPanelContent({ runId, onPokemonChange }: RunPokemonPanelProps
     void listRunPokemon(runId, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
+          loadedRef.current = true;
           setPokemon(result);
           setLoadError(null);
           setLoading(false);
         }
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
+        // Un refresco de fondo que falla no debe tapar lo que ya se ve: el próximo aviso,
+        // o la reconexión del canal, lo vuelve a intentar.
+        if (!controller.signal.aborted && !loadedRef.current) {
           setLoadError(getPokemonErrorMessage(error));
           setLoading(false);
         }
       });
 
     return () => controller.abort();
-  }, [runId]);
+  }, [runId, refreshKey]);
 
   async function reload() {
     setLoading(true);
@@ -462,6 +471,13 @@ function RunPokemonPanelContent({ runId, onPokemonChange }: RunPokemonPanelProps
   );
 }
 
-export function RunPokemonPanel({ runId, onPokemonChange }: RunPokemonPanelProps) {
-  return <RunPokemonPanelContent key={runId} runId={runId} onPokemonChange={onPokemonChange} />;
+export function RunPokemonPanel({ runId, onPokemonChange, refreshKey }: RunPokemonPanelProps) {
+  return (
+    <RunPokemonPanelContent
+      key={runId}
+      runId={runId}
+      onPokemonChange={onPokemonChange}
+      refreshKey={refreshKey}
+    />
+  );
 }

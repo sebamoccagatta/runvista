@@ -2,6 +2,8 @@ import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { requireRunAction } from '../runs/run-access.js';
+
 import {
   createRunPokemonSchema,
   moveRunPokemonSchema,
@@ -33,17 +35,9 @@ export class RunPokemonService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async list(actorId: string, runId: string) {
-    const run = await this.prisma.run.findFirst({
-      where: {
-        id: runId,
-        ownerId: actorId,
-      },
-      select: {
-        id: true,
-      },
-    });
+    const role = await requireRunAction(this.prisma, actorId, runId, 'view');
 
-    if (!run) {
+    if (!role) {
       return { found: false as const };
     }
 
@@ -63,15 +57,9 @@ export class RunPokemonService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const run = await tx.run.findFirst({
-          where: {
-            id: runId,
-            ownerId: actorId,
-          },
-          select: { id: true },
-        });
+        const role = await requireRunAction(tx, actorId, runId, 'managePokemon');
 
-        if (!run) {
+        if (!role) {
           return { found: false as const };
         }
 
@@ -110,15 +98,9 @@ export class RunPokemonService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const run = await tx.run.findFirst({
-          where: {
-            id: runId,
-            ownerId: actorId,
-          },
-          select: { id: true },
-        });
+        const role = await requireRunAction(tx, actorId, runId, 'managePokemon');
 
-        if (!run) {
+        if (!role) {
           return { found: false as const };
         }
 
@@ -193,15 +175,9 @@ export class RunPokemonService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const run = await tx.run.findFirst({
-          where: {
-            id: runId,
-            ownerId: actorId,
-          },
-          select: { id: true },
-        });
+        const role = await requireRunAction(tx, actorId, runId, 'managePokemon');
 
-        if (!run) {
+        if (!role) {
           return { found: false as const };
         }
 

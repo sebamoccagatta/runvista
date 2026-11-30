@@ -56,6 +56,17 @@ describe('RunBadgesPanel', () => {
     ).toBeTruthy();
   });
 
+  it('does not ask a collaborator to open a configuration they cannot reach', async () => {
+    vi.mocked(getRunBadges).mockResolvedValue({ configured: false, badges: [] });
+
+    render(<RunBadgesPanel runId={runId} isOwner={false} />);
+
+    expect(
+      await screen.findByText(/El dueño de la partida todavía no eligió el juego/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Elegí el juego de la partida en la configuración/)).toBeNull();
+  });
+
   it('says when the game has no badges yet', async () => {
     vi.mocked(getRunBadges).mockResolvedValue(configured([]));
 
@@ -182,6 +193,45 @@ describe('RunBadgesPanel', () => {
     await screen.findByRole('button', { name: /Medalla Roca/ });
 
     expect(screen.queryByText(/por encima del tope/)).toBeNull();
+  });
+
+  it('shows a badge someone else marked as soon as the refresh key changes', async () => {
+    const { rerender } = render(<RunBadgesPanel runId={runId} refreshKey={0} />);
+
+    const button = await screen.findByRole('button', { name: /Medalla Roca/ });
+
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+
+    vi.mocked(getRunBadges).mockResolvedValue(
+      configured([badge({ obtained: true, obtainedAt: '2026-11-28T12:00:00.000Z' })]),
+    );
+
+    rerender(<RunBadgesPanel runId={runId} refreshKey={1} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Medalla Roca/ }).getAttribute('aria-pressed'),
+      ).toBe('true');
+    });
+
+    expect(screen.queryByText('Cargando medallas...')).toBeNull();
+  });
+
+  it('keeps the badges on screen when a background refresh fails', async () => {
+    const { rerender } = render(<RunBadgesPanel runId={runId} refreshKey={0} />);
+
+    await screen.findByRole('button', { name: /Medalla Roca/ });
+
+    vi.mocked(getRunBadges).mockRejectedValue(new RunApiError('Server error', 500));
+
+    rerender(<RunBadgesPanel runId={runId} refreshKey={1} />);
+
+    await waitFor(() => {
+      expect(getRunBadges).toHaveBeenCalledTimes(2);
+    });
+
+    expect(screen.queryByText('No pudimos cargar las medallas.')).toBeNull();
+    expect(screen.getByRole('button', { name: /Medalla Roca/ })).toBeDefined();
   });
 
   it('asks to sign in when the session has expired', async () => {

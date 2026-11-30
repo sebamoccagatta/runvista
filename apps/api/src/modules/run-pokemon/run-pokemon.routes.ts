@@ -8,6 +8,8 @@ import {
   updateRunPokemonSchema,
 } from './run-pokemon.schemas.js';
 
+import { overlayEventBus } from '../run-overlays/overlay-events.js';
+
 import type { TeamAutoPublisher } from './team-auto-publisher.js';
 
 import {
@@ -108,6 +110,8 @@ export function createRunPokemonRoutes({
           });
         }
 
+        overlayEventBus.notifyPokemon(params.data.runId);
+
         await syncOverlay(request, params.data.runId);
 
         return reply.code(201).send({
@@ -152,6 +156,8 @@ export function createRunPokemonRoutes({
             error: 'POKEMON_NOT_FOUND',
           });
         }
+
+        overlayEventBus.notifyPokemon(params.data.runId);
 
         await syncOverlay(request, params.data.runId);
 
@@ -198,6 +204,8 @@ export function createRunPokemonRoutes({
             error: 'POKEMON_NOT_FOUND',
           });
         }
+
+        overlayEventBus.notifyPokemon(params.data.runId);
 
         await syncOverlay(request, params.data.runId);
 

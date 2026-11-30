@@ -7,6 +7,8 @@ import {
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { requireRunAction } from '../runs/run-access.js';
+
 export interface RunBadgeView {
   key: string;
   region: GameBadge['region'];
@@ -41,23 +43,22 @@ export class RunBadgeService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async getBadges(actorId: string, runId: string): Promise<GetRunBadgesResult> {
-    const run = await this.prisma.run.findFirst({
-      where: { id: runId, ownerId: actorId },
-      select: {
-        id: true,
-        configuration: { select: { gameId: true, levelCapIncrease: true } },
-      },
-    });
+    const role = await requireRunAction(this.prisma, actorId, runId, 'view');
 
-    if (!run) {
+    if (!role) {
       return { found: false };
     }
 
-    if (!run.configuration) {
+    const configuration = await this.prisma.runConfiguration.findUnique({
+      where: { runId },
+      select: { gameId: true, levelCapIncrease: true },
+    });
+
+    if (!configuration) {
       return { found: true, configured: false };
     }
 
-    const { gameId, levelCapIncrease } = run.configuration;
+    const { gameId, levelCapIncrease } = configuration;
 
     const obtainedRows = await this.prisma.runBadge.findMany({
       where: { runId },
@@ -88,20 +89,22 @@ export class RunBadgeService {
     obtained: boolean,
   ): Promise<SetRunBadgeResult> {
     return this.prisma.$transaction(async (tx) => {
-      const run = await tx.run.findFirst({
-        where: { id: runId, ownerId: actorId },
-        select: { configuration: { select: { gameId: true } } },
-      });
+      const role = await requireRunAction(tx, actorId, runId, 'manageBadges');
 
-      if (!run) {
+      if (!role) {
         return { status: 'RUN_NOT_FOUND' as const };
       }
 
-      if (!run.configuration) {
+      const configuration = await tx.runConfiguration.findUnique({
+        where: { runId },
+        select: { gameId: true },
+      });
+
+      if (!configuration) {
         return { status: 'CONFIGURATION_REQUIRED' as const };
       }
 
-      if (!isGameBadgeKey(run.configuration.gameId, key)) {
+      if (!isGameBadgeKey(configuration.gameId, key)) {
         return { status: 'BADGE_NOT_AVAILABLE' as const };
       }
 

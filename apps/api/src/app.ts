@@ -5,6 +5,11 @@ import { createAuthRoutes, type AuthRoutesOptions } from './modules/auth/auth.ro
 import { createRunRoutes, type RunRoutesDependencies } from './modules/runs/run.routes.js';
 
 import {
+  createRunEventsRoutes,
+  type RunEventsRoutesDependencies,
+} from './modules/runs/run-events.routes.js';
+
+import {
   createRunConfigurationRoutes,
   type RunConfigurationRoutesDependencies,
 } from './modules/run-configuration/run-configuration.routes.js';
@@ -13,6 +18,11 @@ import {
   createRunBadgeRoutes,
   type RunBadgeRoutesDependencies,
 } from './modules/run-badges/run-badge.routes.js';
+
+import {
+  createRunCollaboratorRoutes,
+  type RunCollaboratorRoutesDependencies,
+} from './modules/run-collaborators/run-collaborator.routes.js';
 
 import {
   createRunPokemonRoutes,
@@ -38,8 +48,10 @@ import {
 export interface BuildAppOptions {
   auth?: AuthRoutesOptions;
   runs?: RunRoutesDependencies;
+  runEvents?: RunEventsRoutesDependencies;
   runConfiguration?: RunConfigurationRoutesDependencies;
   runBadges?: RunBadgeRoutesDependencies;
+  runCollaborators?: RunCollaboratorRoutesDependencies;
   runPokemon?: RunPokemonRoutesDependencies;
   pokemonPublication?: RunPokemonPublicationRoutesDependencies;
   runOverlays?: RunOverlayRoutesDependencies;
@@ -49,8 +61,12 @@ export interface BuildAppOptions {
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// Las invitaciones se aceptan con una escritura fuera de /api/runs: también necesitan
+// la verificación de origen.
 function isRunRoute(path: string): boolean {
-  return path === '/api/runs' || path.startsWith('/api/runs/');
+  return (
+    path === '/api/runs' || path.startsWith('/api/runs/') || path.startsWith('/api/invitations/')
+  );
 }
 
 function safeLogPath(url: string): string {
@@ -58,6 +74,11 @@ function safeLogPath(url: string): string {
 
   if (path.startsWith('/api/obs/overlays/')) {
     return '/api/obs/overlays/[REDACTED]';
+  }
+
+  // El enlace de invitación es un secreto de un solo uso: no se registra.
+  if (path.startsWith('/api/invitations/')) {
+    return '/api/invitations/[REDACTED]';
   }
 
   return path;
@@ -89,6 +110,7 @@ export function buildApp(options: BuildAppOptions = {}) {
       !options.runs &&
       !options.runConfiguration &&
       !options.runBadges &&
+      !options.runCollaborators &&
       !options.runPokemon &&
       !options.pokemonPublication &&
       !options.runOverlays &&
@@ -125,12 +147,20 @@ export function buildApp(options: BuildAppOptions = {}) {
     app.register(createRunRoutes(options.runs));
   }
 
+  if (options.runEvents) {
+    app.register(createRunEventsRoutes(options.runEvents));
+  }
+
   if (options.runConfiguration) {
     app.register(createRunConfigurationRoutes(options.runConfiguration));
   }
 
   if (options.runBadges) {
     app.register(createRunBadgeRoutes(options.runBadges));
+  }
+
+  if (options.runCollaborators) {
+    app.register(createRunCollaboratorRoutes(options.runCollaborators));
   }
 
   if (options.runPokemon) {

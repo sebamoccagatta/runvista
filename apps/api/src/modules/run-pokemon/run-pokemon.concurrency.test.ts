@@ -15,9 +15,12 @@ function createDatabase() {
     $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
       callback({
         run: {
-          findFirst: vi.fn().mockResolvedValue({
-            id: runId,
+          findUnique: vi.fn().mockResolvedValue({
+            ownerId: actorId,
           }),
+        },
+        runParticipant: {
+          findUnique: vi.fn().mockResolvedValue(null),
         },
         runPokemon: {
           findFirst: vi.fn().mockResolvedValue({

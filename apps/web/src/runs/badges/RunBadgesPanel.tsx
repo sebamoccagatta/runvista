@@ -17,6 +17,16 @@ interface RunBadgesPanelProps {
    * de Pokémon, así la advertencia sigue los cambios sin recargar. Sin valor, no avisa.
    */
   highestTeamLevel?: number | null;
+  /**
+   * Solo el dueño puede elegir el juego. Un colaborador no tiene la configuración,
+   * así que el mensaje de "sin juego" cambia para no pedirle algo que no puede hacer.
+   */
+  isOwner?: boolean;
+  /**
+   * Sube cuando otra persona cambió las medallas. Cada cambio vuelve a pedir el estado,
+   * en silencio: no muestra "Cargando" ni reemplaza lo que ya se ve por un error.
+   */
+  refreshKey?: number;
 }
 
 type LoadState = 'loading' | 'ready' | 'guest' | 'error';
@@ -50,7 +60,12 @@ function groupByRegion(badges: readonly RunBadge[]): RegionGroup[] {
   return groups;
 }
 
-export function RunBadgesPanel({ runId, highestTeamLevel = null }: RunBadgesPanelProps) {
+export function RunBadgesPanel({
+  runId,
+  highestTeamLevel = null,
+  isOwner = true,
+  refreshKey = 0,
+}: RunBadgesPanelProps) {
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [state, setState] = useState<RunBadgesState | null>(null);
   const [retryCount, setRetryCount] = useState(0);
@@ -71,11 +86,18 @@ export function RunBadgesPanel({ runId, highestTeamLevel = null }: RunBadgesPane
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
 
-        setLoadState(cause instanceof RunApiError && cause.status === 401 ? 'guest' : 'error');
+        // Un refresco de fondo que falla no debe tapar las medallas que ya se ven.
+        setLoadState((current) =>
+          current === 'ready'
+            ? current
+            : cause instanceof RunApiError && cause.status === 401
+              ? 'guest'
+              : 'error',
+        );
       });
 
     return () => controller.abort();
-  }, [runId, retryCount]);
+  }, [runId, retryCount, refreshKey]);
 
   async function toggle(badge: RunBadge) {
     if (pending.has(badge.key) || !state?.configured) return;
@@ -187,7 +209,9 @@ export function RunBadgesPanel({ runId, highestTeamLevel = null }: RunBadgesPane
 
         {loadState === 'ready' && state && !state.configured && (
           <p className="text-sm text-text-secondary">
-            Elegí el juego de la partida en la configuración para seguir sus medallas.
+            {isOwner
+              ? 'Elegí el juego de la partida en la configuración para seguir sus medallas.'
+              : 'El dueño de la partida todavía no eligió el juego, así que no hay medallas para marcar.'}
           </p>
         )}
 

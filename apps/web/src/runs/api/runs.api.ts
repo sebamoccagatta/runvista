@@ -34,7 +34,8 @@ export function isRun(value: unknown): value is Run {
     isRunStatus(data.status) &&
     typeof data.createdAt === 'string' &&
     typeof data.updatedAt === 'string' &&
-    (data.ownerId === undefined || typeof data.ownerId === 'string')
+    (data.ownerId === undefined || typeof data.ownerId === 'string') &&
+    (data.role === undefined || data.role === 'OWNER' || data.role === 'COLLABORATOR')
   );
 }
 

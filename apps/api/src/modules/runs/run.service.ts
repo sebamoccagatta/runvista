@@ -1,5 +1,7 @@
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { requireRunAction } from './run-access.js';
+
 import {
   createRunSchema,
   updateRunSchema,
@@ -33,29 +35,46 @@ export class RunService {
         },
       });
 
-      return run;
+      return { ...run, role: 'OWNER' as const };
     });
   }
 
+  /** Runs propios y los que el actor colabora, cada uno solo en su run. */
   async list(actorId: string) {
-    return this.prisma.run.findMany({
+    const runs = await this.prisma.run.findMany({
       where: {
-        ownerId: actorId,
+        OR: [{ ownerId: actorId }, { participants: { some: { userId: actorId, role: 'PLAYER' } } }],
       },
       orderBy: {
         updatedAt: 'desc',
       },
       take: 50,
     });
+
+    return runs.map((run) => ({
+      ...run,
+      role: run.ownerId === actorId ? ('OWNER' as const) : ('COLLABORATOR' as const),
+    }));
+  }
+
+  /** Si la persona puede ver el run: lo necesita el canal en vivo de la página. */
+  async canView(actorId: string, runId: string): Promise<boolean> {
+    return (await requireRunAction(this.prisma, actorId, runId, 'view')) !== null;
   }
 
   async getById(actorId: string, runId: string) {
-    return this.prisma.run.findFirst({
-      where: {
-        id: runId,
-        ownerId: actorId,
-      },
+    const role = await requireRunAction(this.prisma, actorId, runId, 'view');
+
+    if (!role) {
+      return null;
+    }
+
+    const run = await this.prisma.run.findUnique({
+      where: { id: runId },
     });
+
+    // El rol viaja con el run para que la pantalla muestre solo lo que corresponde.
+    return run ? { ...run, role } : null;
   }
 
   async update(actorId: string, runId: string, input: UpdateRunInput) {

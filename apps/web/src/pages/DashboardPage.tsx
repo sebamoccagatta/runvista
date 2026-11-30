@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 
 import { Badge, Card } from '@runvista/ui';
 
@@ -15,6 +16,8 @@ import { DeleteRunDialog } from '../runs/components/DeleteRunDialog';
 import { RunCard } from '../runs/components/RunCard';
 import { RunForm, type RunFormValues } from '../runs/components/RunForm';
 
+import { takePendingInvitation } from '../runs/collaborators/pending-invitation';
+
 import { primaryButton, secondaryButton, type Run } from '../runs/types';
 
 type LoadState = 'loading' | 'ready' | 'guest' | 'error';
@@ -22,6 +25,8 @@ type LoadState = 'loading' | 'ready' | 'guest' | 'error';
 type FormMode = { type: 'create' } | { type: 'edit'; run: Run } | null;
 
 export function DashboardPage() {
+  const navigate = useNavigate();
+
   const [runs, setRuns] = useState<Run[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [retryCount, setRetryCount] = useState(0);
@@ -63,6 +68,20 @@ export function DashboardPage() {
       controller.abort();
     };
   }, [retryCount]);
+
+  // El login con Twitch vuelve siempre a esta página. Si la persona venía de una
+  // invitación, la retomamos una vez que la sesión ya está activa.
+  useEffect(() => {
+    if (loadState !== 'ready') {
+      return;
+    }
+
+    const pending = takePendingInvitation();
+
+    if (pending) {
+      navigate(`/invite/${pending}`, { replace: true });
+    }
+  }, [loadState, navigate]);
 
   function handleRetry() {
     setLoadState('loading');

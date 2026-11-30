@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import { Badge, Card } from '@runvista/ui';
 
 import { getRun, RunApiError } from '../runs/api/runs.api';
 import { RunBadgesPanel } from '../runs/badges/RunBadgesPanel';
+import { useRunLiveUpdates } from '../runs/live/use-run-live-updates';
 import { getHighestTeamLevel } from '../runs/badges/team-level';
+import { CollaboratorsPanel } from '../runs/collaborators/CollaboratorsPanel';
+import { leaveRun } from '../runs/collaborators/collaborators.api';
 import { RunConfigurationPanel } from '../runs/configuration/RunConfigurationPanel';
 import type { RunPokemon } from '../runs/pokemon/pokemon.api';
 import { RunPokemonPanel } from '../runs/pokemon/RunPokemonPanel';
@@ -14,6 +17,7 @@ import {
   RUN_STATUS_LABELS,
   RUN_STATUS_STYLES,
   formatRunDate,
+  getRunRole,
   primaryButton,
   secondaryButton,
   type Run,
@@ -73,6 +77,7 @@ function DetailMessage({
 
 export function RunDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
   const [detail, setDetail] = useState<DetailState>({
     status: 'loading',
@@ -87,6 +92,9 @@ export function RunDetailsPage() {
   // Cambia al guardar la configuración: el juego y el aumento de nivel definen los
   // topes de las medallas, así que ese panel vuelve a cargarse sin recargar la página.
   const [configurationVersion, setConfigurationVersion] = useState(0);
+
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) {
@@ -130,6 +138,39 @@ export function RunDetailsPage() {
   function handleRetry() {
     setDetail({ status: 'loading' });
     setRetryCount((current) => current + 1);
+  }
+
+  // Canal en vivo: si otra persona cambia los Pokémon o las medallas, esta página se
+  // entera sola. Si le quitan el acceso o se borra la partida, se vuelve a pedir el run
+  // y la página muestra que ya no está disponible.
+  const live = useRunLiveUpdates(detail.status === 'ready' ? id : undefined, handleRetry);
+
+  // Un colaborador no ve la configuración, los overlays ni la gestión de colaboradores.
+  // La API ya los rechaza: esto solo evita mostrar lo que no puede usar.
+  const isOwner = detail.status === 'ready' && getRunRole(detail.run) === 'OWNER';
+
+  async function handleLeave() {
+    if (!id || leaving) {
+      return;
+    }
+
+    if (
+      !window.confirm('¿Salir de esta partida? Dejás de ver y editar su equipo y sus medallas.')
+    ) {
+      return;
+    }
+
+    setLeaving(true);
+    setLeaveError(null);
+
+    try {
+      await leaveRun(id);
+
+      navigate('/app', { replace: true });
+    } catch {
+      setLeaveError('No pudimos sacarte de la partida. Intentá nuevamente.');
+      setLeaving(false);
+    }
   }
 
   if (!id) {
@@ -213,6 +254,8 @@ export function RunDetailsPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <Badge tone="accent">Partida Pokémon</Badge>
 
+                {!isOwner && <Badge tone="success">Colaborás en esta partida</Badge>}
+
                 <span
                   className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                     RUN_STATUS_STYLES[detail.run.status]
@@ -255,84 +298,125 @@ export function RunDetailsPage() {
               </h2>
 
               <p className="mt-2 text-sm text-text-secondary">
-                Acá vas a administrar el contenido y el progreso de esta partida.
+                {isOwner
+                  ? 'Acá vas a administrar el contenido y el progreso de esta partida.'
+                  : 'Acá podés registrar Pokémon y marcar medallas de esta partida.'}
               </p>
             </div>
 
             <div className="grid items-start gap-5 sm:grid-cols-2">
-              <RunConfigurationPanel
-                key={detail.run.id}
-                runId={detail.run.id}
-                onSaved={() => setConfigurationVersion((version) => version + 1)}
-              />
+              {isOwner && (
+                <RunConfigurationPanel
+                  key={detail.run.id}
+                  runId={detail.run.id}
+                  onSaved={() => setConfigurationVersion((version) => version + 1)}
+                />
+              )}
 
               <RunBadgesPanel
                 key={`badges-${detail.run.id}-${configurationVersion}`}
                 runId={detail.run.id}
                 highestTeamLevel={getHighestTeamLevel(team)}
+                isOwner={isOwner}
+                refreshKey={live.badges}
               />
 
-              <Link
-                to={`/app/runs/${detail.run.id}/overlays`}
-                className="group flex min-h-44 flex-col justify-between gap-5 rounded-card border border-accent/25 bg-surface p-5 transition-colors hover:border-accent/60 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent sm:p-6"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div
-                    aria-hidden="true"
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-2xl text-accent"
-                  >
-                    ◈
-                  </div>
+              {isOwner ? (
+                <CollaboratorsPanel key={`collaborators-${detail.run.id}`} runId={detail.run.id} />
+              ) : (
+                <Card className="flex flex-col gap-4 p-6 sm:p-8">
+                  <h3 className="text-xl font-bold">Tu participación</h3>
 
-                  <span className="rounded-full border border-success/25 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
-                    Disponible
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-lg font-bold text-text-primary">Overlays para OBS</h3>
-
-                  <p className="mt-2 text-sm leading-6 text-text-secondary">
-                    Creá, personalizá y consultá los diseños de tu equipo Pokémon para tus
-                    transmisiones.
+                  <p className="text-sm leading-6 text-text-secondary">
+                    Sos colaborador de esta partida. Si ya no querés participar, podés salir en
+                    cualquier momento; el dueño puede invitarte de nuevo.
                   </p>
 
-                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-accent group-hover:underline">
-                    Administrar overlays
-                    <span aria-hidden="true">→</span>
-                  </span>
-                </div>
-              </Link>
+                  {leaveError && (
+                    <p role="alert" className="text-sm text-red-300">
+                      {leaveError}
+                    </p>
+                  )}
 
-              {plannedSections.map((section) => (
-                <Card key={section.title} className="flex min-h-44 flex-col gap-4">
+                  <button
+                    type="button"
+                    className={secondaryButton}
+                    disabled={leaving}
+                    onClick={() => void handleLeave()}
+                  >
+                    {leaving ? 'Saliendo...' : 'Salir de esta partida'}
+                  </button>
+                </Card>
+              )}
+
+              {isOwner && (
+                <Link
+                  to={`/app/runs/${detail.run.id}/overlays`}
+                  className="group flex min-h-44 flex-col justify-between gap-5 rounded-card border border-accent/25 bg-surface p-5 transition-colors hover:border-accent/60 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent sm:p-6"
+                >
                   <div className="flex items-start justify-between gap-4">
                     <div
                       aria-hidden="true"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface-raised text-2xl text-accent"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-2xl text-accent"
                     >
-                      {section.symbol}
+                      ◈
                     </div>
 
-                    <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-text-secondary">
-                      Próximamente
+                    <span className="rounded-full border border-success/25 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
+                      Disponible
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="text-lg font-bold">{section.title}</h3>
+                    <h3 className="text-lg font-bold text-text-primary">Overlays para OBS</h3>
 
                     <p className="mt-2 text-sm leading-6 text-text-secondary">
-                      {section.description}
+                      Creá, personalizá y consultá los diseños de tu equipo Pokémon para tus
+                      transmisiones.
                     </p>
+
+                    <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-accent group-hover:underline">
+                      Administrar overlays
+                      <span aria-hidden="true">→</span>
+                    </span>
                   </div>
-                </Card>
-              ))}
+                </Link>
+              )}
+
+              {isOwner &&
+                plannedSections.map((section) => (
+                  <Card key={section.title} className="flex min-h-44 flex-col gap-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div
+                        aria-hidden="true"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface-raised text-2xl text-accent"
+                      >
+                        {section.symbol}
+                      </div>
+
+                      <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-text-secondary">
+                        Próximamente
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-lg font-bold">{section.title}</h3>
+
+                      <p className="mt-2 text-sm leading-6 text-text-secondary">
+                        {section.description}
+                      </p>
+                    </div>
+                  </Card>
+                ))}
             </div>
           </section>
 
           <div className="border-t border-white/10 pt-8">
-            <RunPokemonPanel runId={detail.run.id} onPokemonChange={setTeam} />
+            <RunPokemonPanel
+              runId={detail.run.id}
+              onPokemonChange={setTeam}
+              refreshKey={live.pokemon}
+            />
           </div>
         </div>
       )}

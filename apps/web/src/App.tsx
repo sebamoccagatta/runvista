@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router';
 import { SiteLayout } from './layouts/SiteLayout';
 
 import { HomePage } from './pages/HomePage';
+import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { RunDetailsPage } from './pages/RunDetailsPage';
 import { RunOverlayEditorPage } from './pages/RunOverlayEditorPage';
@@ -22,6 +23,7 @@ export default function App() {
       <Route element={<SiteLayout />}>
         <Route index element={<HomePage />} />
         <Route path="app" element={<DashboardPage />} />
+        <Route path="invite/:token" element={<AcceptInvitationPage />} />
         <Route path="app/runs/:id" element={<RunDetailsPage />} />
 
         <Route path="app/runs/:id/overlays" element={<RunOverlayEditorPage />} />
