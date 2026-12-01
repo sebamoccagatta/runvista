@@ -73,6 +73,9 @@ export const createRunPokemonSchema = z
 
 export const updateRunPokemonSchema = z
   .strictObject({
+    // Cambiar la especie es evolucionar (o corregir un error de carga). Conserva apodo,
+    // nivel, Poké Ball, shiny y posición.
+    speciesId: pokemonSpeciesIdSchema.optional(),
     pokemonId: pokemonVarietyIdSchema.nullable().optional(),
     nickname: pokemonNicknameSchema.optional(),
     level: pokemonLevelSchema.optional(),

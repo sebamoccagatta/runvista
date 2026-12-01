@@ -36,6 +36,8 @@ export interface CreatePokemonInput {
 }
 
 export interface UpdatePokemonInput {
+  /** Nueva especie: evolucionar el Pokémon sin registrar uno nuevo. */
+  speciesId?: number;
   pokemonId?: number | null;
   nickname?: string | null;
   level?: number | null;

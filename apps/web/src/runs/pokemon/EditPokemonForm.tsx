@@ -11,6 +11,7 @@ import {
   type RunPokemon,
   type UpdatePokemonInput,
 } from './pokemon.api';
+import { PokemonSpeciesSelect } from './PokemonSpeciesSelect';
 import { PokemonVarietySelect } from './PokemonVarietySelect';
 
 interface EditPokemonFormProps {
@@ -36,11 +37,19 @@ export function EditPokemonForm({
 
   const [pokemonId, setPokemonId] = useState<number | null>(pokemon.pokemonId ?? null);
 
+  // `null` mientras la persona escribe en el buscador y todavía no eligió una especie.
+  const [nextSpeciesId, setNextSpeciesId] = useState<number | null>(pokemon.speciesId);
+
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
 
   const species = getPokemonSpecies(pokemon.speciesId);
+
+  const speciesChanged = nextSpeciesId !== null && nextSpeciesId !== pokemon.speciesId;
+
+  // Las formas dependen de la especie: se usa la elegida, no la guardada.
+  const currentSpeciesId = nextSpeciesId ?? pokemon.speciesId;
 
   const speciesName = species?.displayName ?? `Pokémon #${pokemon.speciesId}`;
 
@@ -54,8 +63,10 @@ export function EditPokemonForm({
     parsedLevel === null ||
     (Number.isInteger(parsedLevel) && parsedLevel >= 1 && parsedLevel <= 100);
 
+  const validSpecies = nextSpeciesId !== null;
+
   const validVariety =
-    pokemonId === null || isPokemonVarietyForSpecies(pokemon.speciesId, pokemonId);
+    pokemonId === null || isPokemonVarietyForSpecies(currentSpeciesId, pokemonId);
 
   const nicknameChanged = parsedNickname !== pokemon.nickname;
 
@@ -68,9 +79,23 @@ export function EditPokemonForm({
   const varietyChanged = pokemonId !== (pokemon.pokemonId ?? null);
 
   const hasChanges =
-    nicknameChanged || levelChanged || shinyChanged || varietyChanged || pokeBallChanged;
+    speciesChanged ||
+    nicknameChanged ||
+    levelChanged ||
+    shinyChanged ||
+    varietyChanged ||
+    pokeBallChanged;
 
-  const canSubmit = validNickname && validLevel && validVariety && hasChanges && !saving;
+  const canSubmit =
+    validSpecies && validNickname && validLevel && validVariety && hasChanges && !saving;
+
+  function handleSpeciesChange(speciesId: number | null) {
+    setNextSpeciesId(speciesId);
+
+    // La forma anterior no pertenece a la nueva especie.
+    setPokemonId(speciesId === pokemon.speciesId ? (pokemon.pokemonId ?? null) : null);
+    setError(null);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,6 +105,7 @@ export function EditPokemonForm({
     }
 
     const changes: UpdatePokemonInput = {
+      ...(speciesChanged && nextSpeciesId !== null ? { speciesId: nextSpeciesId } : {}),
       ...(nicknameChanged ? { nickname: parsedNickname } : {}),
       ...(levelChanged ? { level: parsedLevel } : {}),
       ...(shinyChanged ? { isShiny } : {}),
@@ -120,8 +146,17 @@ export function EditPokemonForm({
       )}
 
       <fieldset disabled={saving} className="space-y-4">
+        <div className="space-y-1">
+          <PokemonSpeciesSelect value={nextSpeciesId} onChange={handleSpeciesChange} />
+
+          <p className="text-xs text-text-secondary">
+            ¿Evolucionó? Elegí la nueva especie: se conservan el apodo, el nivel, la Poké Ball y su
+            lugar en el equipo o la caja.
+          </p>
+        </div>
+
         <PokemonVarietySelect
-          speciesId={pokemon.speciesId}
+          speciesId={currentSpeciesId}
           value={pokemonId}
           onChange={(nextPokemonId) => {
             setPokemonId(nextPokemonId);
