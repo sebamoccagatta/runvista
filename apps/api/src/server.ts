@@ -105,6 +105,9 @@ const app = buildApp({
   rateLimit: {},
   trustProxy: trustedProxies > 0 ? trustedProxies : false,
 
+  // En producción FRONTEND_ORIGIN y el callback de Twitch ya exigen HTTPS.
+  securityHeaders: { hsts: process.env.NODE_ENV === 'production' },
+
   auth: {
     twitchConfig,
     loginService,
