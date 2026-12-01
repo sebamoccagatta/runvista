@@ -160,6 +160,63 @@ describe('Run Pokemon variety persistence', () => {
     });
   });
 
+  it('evolves the Pokemon and clears the previous variety', async () => {
+    const db = createDatabase();
+
+    db.findPokemon.mockResolvedValue({ id: pokemonId, speciesId: 4 });
+
+    await db.service.update(actorId, runId, pokemonId, { speciesId: 5 });
+
+    expect(db.updatePokemon).toHaveBeenCalledWith({
+      where: { id: pokemonId },
+      data: { speciesId: 5, pokemonId: null },
+    });
+  });
+
+  it('evolves into a variety of the new species', async () => {
+    const db = createDatabase();
+
+    db.findPokemon.mockResolvedValue({ id: pokemonId, speciesId: 4 });
+
+    await db.service.update(actorId, runId, pokemonId, {
+      speciesId: 6,
+      pokemonId: megaX.pokemonId,
+    });
+
+    expect(db.updatePokemon).toHaveBeenCalledWith({
+      where: { id: pokemonId },
+      data: { speciesId: 6, pokemonId: megaX.pokemonId },
+    });
+  });
+
+  it('rejects a variety that does not belong to the new species', async () => {
+    const db = createDatabase();
+
+    db.findPokemon.mockResolvedValue({ id: pokemonId, speciesId: 4 });
+
+    await expect(
+      db.service.update(actorId, runId, pokemonId, {
+        speciesId: 25,
+        pokemonId: megaX.pokemonId,
+      }),
+    ).rejects.toBeInstanceOf(InvalidPokemonVarietyError);
+
+    expect(db.updatePokemon).not.toHaveBeenCalled();
+  });
+
+  it('keeps the variety when the species does not change', async () => {
+    const db = createDatabase();
+
+    db.findPokemon.mockResolvedValue({ id: pokemonId, speciesId: 6 });
+
+    await db.service.update(actorId, runId, pokemonId, { speciesId: 6, nickname: 'Draco' });
+
+    expect(db.updatePokemon).toHaveBeenCalledWith({
+      where: { id: pokemonId },
+      data: { nickname: 'Draco' },
+    });
+  });
+
   it('does not require species validation for nickname edits', async () => {
     const db = createDatabase();
 

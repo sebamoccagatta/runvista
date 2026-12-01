@@ -38,13 +38,16 @@ describe('updateRunPokemonSchema', () => {
     expect(updateRunPokemonSchema.safeParse({}).success).toBe(false);
   });
 
-  it('rejects attempts to change ownership or species', () => {
-    expect(
-      updateRunPokemonSchema.safeParse({
-        speciesId: 25,
-      }).success,
-    ).toBe(false);
+  it('accepts a new species to evolve the Pokemon', () => {
+    expect(updateRunPokemonSchema.parse({ speciesId: 25 })).toEqual({ speciesId: 25 });
+  });
 
+  it('rejects an unsupported species', () => {
+    expect(updateRunPokemonSchema.safeParse({ speciesId: 0 }).success).toBe(false);
+    expect(updateRunPokemonSchema.safeParse({ speciesId: 9999 }).success).toBe(false);
+  });
+
+  it('rejects attempts to change ownership', () => {
     expect(
       updateRunPokemonSchema.safeParse({
         runId: 'another-run',

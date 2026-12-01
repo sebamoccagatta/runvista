@@ -117,8 +117,9 @@ export class RunPokemonService {
             id: pokemonId,
             runId,
           },
+          // La especie solo se lee si hay algo que validar contra ella.
           select:
-            data.pokemonId != null
+            data.speciesId !== undefined || data.pokemonId != null
               ? {
                   id: true,
                   speciesId: true,
@@ -132,11 +133,18 @@ export class RunPokemonService {
           return { found: false as const };
         }
 
+        const currentSpeciesId =
+          'speciesId' in existing && typeof existing.speciesId === 'number'
+            ? existing.speciesId
+            : undefined;
+
+        const evolves = data.speciesId !== undefined && data.speciesId !== currentSpeciesId;
+        const targetSpeciesId = data.speciesId ?? currentSpeciesId;
+
         if (
           data.pokemonId != null &&
-          'speciesId' in existing &&
-          typeof existing.speciesId === 'number' &&
-          !isPokemonVarietyForSpecies(existing.speciesId, data.pokemonId)
+          typeof targetSpeciesId === 'number' &&
+          !isPokemonVarietyForSpecies(targetSpeciesId, data.pokemonId)
         ) {
           throw new InvalidPokemonVarietyError();
         }
@@ -146,6 +154,16 @@ export class RunPokemonService {
             id: pokemonId,
           },
           data: {
+            ...(evolves &&
+              data.speciesId !== undefined && {
+                speciesId: data.speciesId,
+              }),
+            // La forma anterior no pertenece a la nueva especie: se limpia salvo que se
+            // elija otra en el mismo cambio.
+            ...(evolves &&
+              data.pokemonId === undefined && {
+                pokemonId: null,
+              }),
             ...(data.pokemonId !== undefined && {
               pokemonId: data.pokemonId,
             }),

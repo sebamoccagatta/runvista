@@ -80,6 +80,42 @@ describe('EditPokemonForm', () => {
     ).toHaveProperty('checked', false);
   });
 
+  it('evolves the Pokemon by choosing a new species and keeps the rest', async () => {
+    const { onUpdated } = renderForm();
+    const evolved: RunPokemon = { ...pokemon, speciesId: 26 };
+
+    vi.mocked(updateRunPokemon).mockResolvedValue(evolved);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Especie Pokémon' }), {
+      target: { value: 'Raichu' },
+    });
+    fireEvent.click(screen.getByRole('option', { name: /Raichu/ }));
+    saveChanges();
+
+    await waitFor(() => {
+      expect(updateRunPokemon).toHaveBeenCalledWith(pokemon.runId, pokemon.id, {
+        speciesId: 26,
+      });
+    });
+    expect(onUpdated).toHaveBeenCalledWith(evolved);
+  });
+
+  it('cannot save while the species search has no selection', () => {
+    renderForm();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Especie Pokémon' }), {
+      target: { value: 'Rai' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Apodo' }), {
+      target: { value: 'Otro' },
+    });
+
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
   it('disables saving when nothing changed', () => {
     renderForm();
 
