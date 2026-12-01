@@ -45,7 +45,12 @@ import {
   type ObsOverlayRoutesDependencies,
 } from './modules/run-overlays/obs-overlay.routes.js';
 
+import { securityErrorHandler } from './security/error-handler.js';
 import { createRateLimitHook, type RateLimitOptions } from './security/rate-limit.js';
+import {
+  createSecurityHeadersHook,
+  type SecurityHeadersOptions,
+} from './security/security-headers.js';
 
 export interface BuildAppOptions {
   auth?: AuthRoutesOptions;
@@ -69,6 +74,8 @@ export interface BuildAppOptions {
    * del cliente: sin esto, detrás de un proxy todos compartirían la misma IP.
    */
   trustProxy?: boolean | number;
+  /** Headers de seguridad comunes a todas las respuestas (HSTS solo en producción). */
+  securityHeaders?: SecurityHeadersOptions;
 }
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -86,14 +93,6 @@ function toTrustProxySetting(
   }
 
   return value;
-}
-
-// Las invitaciones se aceptan con una escritura fuera de /api/runs: también necesitan
-// la verificación de origen.
-function isRunRoute(path: string): boolean {
-  return (
-    path === '/api/runs' || path.startsWith('/api/runs/') || path.startsWith('/api/invitations/')
-  );
 }
 
 function safeLogPath(url: string): string {
@@ -140,23 +139,14 @@ export function buildApp(options: BuildAppOptions = {}) {
     app.addHook('onRequest', createRateLimitHook(options.rateLimit));
   }
 
+  app.setErrorHandler(securityErrorHandler);
+
+  app.addHook('onSend', createSecurityHeadersHook(options.securityHeaders));
+
+  // Toda escritura exige un Origin permitido, sin mirar la ruta. Decidir por la URL cruda
+  // dejaba pasar rutas codificadas (`/api/%72uns`), que Fastify decodifica al enrutar.
   app.addHook('onRequest', async (request, reply) => {
-    if (
-      !options.runs &&
-      !options.runConfiguration &&
-      !options.runBadges &&
-      !options.runCollaborators &&
-      !options.runPokemon &&
-      !options.pokemonPublication &&
-      !options.runOverlays &&
-      !options.obsOverlays
-    ) {
-      return;
-    }
-
-    const path = request.url.split('?')[0] ?? '';
-
-    if (!isRunRoute(path) || !WRITE_METHODS.has(request.method)) {
+    if (!WRITE_METHODS.has(request.method)) {
       return;
     }
 
