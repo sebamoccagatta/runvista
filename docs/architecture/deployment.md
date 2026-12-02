@@ -122,9 +122,8 @@ detiene API y Caddy, restaura con `--clean --if-exists` y los vuelve a levantar.
   las rutas `/obs/*`, `/invite/*`, `/api/obs/overlays/*` y `/api/invitations/*`, y el query
   string **completo** de cualquier ruta (incluye `code` y `state` del callback de OAuth). Se borra
   entero a propósito: un parámetro sensible nuevo queda cubierto sin tocar la configuración.
-- Limitación conocida de la API: el 404 por defecto de Fastify registra
-  `Route <método>:<url> not found` con la URL cruda (token y query incluidos) cuando una ruta no
-  existe. Pendiente de corregir en la aplicación.
+- La API responde a las rutas inexistentes con un 404 genérico (`Route not found`). El 404 por
+  defecto de Fastify repetía la URL cruda en el cuerpo y en el log, con tokens y query incluidos.
 
 ## Variables de entorno y secretos
 
