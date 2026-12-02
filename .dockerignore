@@ -1,0 +1,39 @@
+# Contexto de build de las imágenes de producción (infra/production/Dockerfile).
+# Todo lo que no hace falta para compilar queda afuera: acelera el build y evita
+# que secretos o artefactos locales terminen dentro de una imagen.
+
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/.vite
+**/*.tsbuildinfo
+.pnpm-store
+
+# Prisma Client se genera dentro del build
+apps/api/src/generated
+
+# Secretos y configuración local
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+infra/production/backups
+
+# Herramientas y metadatos
+.git
+.github
+.claude
+.serena
+.idea
+.vscode
+**/*.log
+**/.DS_Store
+**/Thumbs.db
+
+# Documentación y archivos de infraestructura que no forman parte de las imágenes
+docs
+SECURITY_AUDIT.md
+infra/compose.yaml
+infra/production/compose*.yaml
+infra/production/scripts

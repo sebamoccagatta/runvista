@@ -1,0 +1,179 @@
+# Runvista — stack de producción.
+#
+#   cd infra/production
+#   cp .env.example .env   # completar y `chmod 600 .env`
+#   docker compose build
+#   docker compose up -d
+#
+# Solo Caddy publica puertos (80/443). PostgreSQL vive en una red interna sin salida a
+# Internet y la API no publica puertos: se llega a ella únicamente a través de Caddy.
+# Ver docs/architecture/deployment.md.
+
+name: runvista-prod
+
+x-logging:
+  &logging # Rotación de logs de todos los contenedores (driver `local`: comprimido y con tope).
+  driver: local
+  options:
+    max-size: '10m'
+    max-file: '5'
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_OWNER_USER:?POSTGRES_OWNER_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?POSTGRES_OWNER_PASSWORD is required}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    shm_size: 256mb
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 1m
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    logging: *logging
+
+  # One-shot: aplica las migraciones pendientes con el rol dueño y termina.
+  migrate:
+    image: runvista-migrate:${RUNVISTA_VERSION:-latest}
+    build:
+      context: ../..
+      dockerfile: infra/production/Dockerfile
+      target: migrate
+    <<: *hardening
+    restart: 'no'
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_OWNER_USER}:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    networks:
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    logging: *logging
+
+  api:
+    image: runvista-api:${RUNVISTA_VERSION:-latest}
+    build:
+      context: ../..
+      dockerfile: infra/production/Dockerfile
+      target: api
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3211'
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      FRONTEND_ORIGIN: https://${RUNVISTA_DOMAIN:?RUNVISTA_DOMAIN is required}${PUBLIC_PORT_SUFFIX:-}
+      TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:?TWITCH_CLIENT_ID is required}
+      TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:?TWITCH_CLIENT_SECRET is required}
+      TWITCH_REDIRECT_URI: https://${RUNVISTA_DOMAIN}${PUBLIC_PORT_SUFFIX:-}/api/auth/twitch/callback
+      # Un único proxy de confianza delante de la API: Caddy.
+      TRUST_PROXY: '1'
+    # `edge` da salida a Internet (intercambio de tokens con Twitch); `backend` llega a la base.
+    networks:
+      - edge
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3211/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    # La API cierra los streams SSE y la base en hasta 10 s al recibir SIGTERM.
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    logging: *logging
+
+  caddy:
+    image: runvista-web:${RUNVISTA_VERSION:-latest}
+    build:
+      context: ../..
+      dockerfile: infra/production/Dockerfile
+      target: web
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      RUNVISTA_DOMAIN: ${RUNVISTA_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+      - '${HTTPS_PORT:-443}:443/udp'
+    networks:
+      - edge
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      # Certificados y claves de ACME: deben persistir para no agotar los límites de Let's Encrypt.
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+networks:
+  edge:
+  backend:
+    # Sin salida a Internet: PostgreSQL solo es accesible desde la API, migrate y los backups.
+    internal: true
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,116 @@
+# Caddy de producción de Runvista.
+#
+# - Sirve la SPA (apps/web) y hace reverse proxy de /api a la API: un solo origen,
+#   como exige la API (no hay CORS) y como asume la CSP.
+# - HTTPS automático (Let's Encrypt) para RUNVISTA_DOMAIN, con redirección de HTTP.
+#   Con un dominio `*.localhost` Caddy usa su CA interna: así se valida en local.
+# - Logs a stdout en JSON, sin tokens ni credenciales. La rotación la hace Docker.
+{
+	email {$ACME_EMAIL}
+
+	# La API de administración solo escucha dentro del contenedor.
+	# 127.0.0.1 explícito: en Alpine `localhost` resuelve primero a ::1 y el healthcheck fallaba.
+	admin 127.0.0.1:2019
+
+	# Logger por defecto (errores de Caddy, p. ej. un 502 del proxy): también incluye la
+	# request, así que se le aplica la misma redacción que al log de acceso.
+	#
+	# `request>uri`: el filtro reemplaza TODAS las coincidencias, así que una sola expresión
+	# cubre dos casos:
+	#   - token en la ruta de /obs, /invite, /api/obs/overlays e /api/invitations
+	#     -> /obs/[REDACTED]
+	#   - query string completo, en cualquier ruta -> ?[REDACTED]. Incluye `code` y `state`
+	#     del callback de OAuth, y `error`/`error_description`. Se borra entero en vez de
+	#     enumerar parámetros: un parámetro sensible nuevo queda cubierto sin tocar esto.
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/(?:obs|invite|api/obs/overlays|api/invitations)/)[^/?]+|(\?).*$" "$1$2[REDACTED]"
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>Referer delete
+			}
+		}
+	}
+
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				# Mismo filtro que el logger por defecto (bloque global): ver ahí el detalle.
+				request>uri regexp "(/(?:obs|invite|api/obs/overlays|api/invitations)/)[^/?]+|(\?).*$" "$1$2[REDACTED]"
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>Referer delete
+				resp_headers>Set-Cookie delete
+				resp_headers>Location delete
+			}
+		}
+	}
+}
+
+# Headers de la SPA: docs/architecture/security-headers.md
+(spa_headers) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+	}
+}
+
+{$RUNVISTA_DOMAIN} {
+	import access_log
+
+	header -Server
+
+	# API (JSON y SSE). La API envía sus propios headers de seguridad.
+	handle /api/* {
+		request_body {
+			max_size 2MB
+		}
+
+		reverse_proxy api:3211 {
+			# SSE (overlays de OBS y eventos de la partida): sin buffering.
+			flush_interval -1
+
+			transport http {
+				dial_timeout 5s
+			}
+		}
+	}
+
+	# Assets de Vite: nombre con hash, cache largo. Si no existe, 404 (no index.html).
+	handle /assets/* {
+		import spa_headers
+		root * /srv
+		encode zstd gzip
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# SPA: fallback a index.html para las rutas del cliente (/app, /obs/:token,
+	# /invite/:token, ...). El HTML no se cachea: una actualización se ve al recargar.
+	handle {
+		import spa_headers
+		root * /srv
+		encode zstd gzip
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

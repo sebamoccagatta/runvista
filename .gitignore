@@ -28,6 +28,10 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 
+# Producción local: backups con datos reales e historial de despliegues
+infra/production/backups/
+infra/production/.deploy-history
+
 # Serena local configuration
 .serena/project.local.yml
 
