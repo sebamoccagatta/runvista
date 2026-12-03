@@ -45,6 +45,7 @@ import {
   type ObsOverlayRoutesDependencies,
 } from './modules/run-overlays/obs-overlay.routes.js';
 
+import { createCorsHook } from './security/cors.js';
 import { securityErrorHandler } from './security/error-handler.js';
 import { createRateLimitHook, type RateLimitOptions } from './security/rate-limit.js';
 import {
@@ -76,6 +77,8 @@ export interface BuildAppOptions {
   trustProxy?: boolean | number;
   /** Headers de seguridad comunes a todas las respuestas (HSTS solo en producción). */
   securityHeaders?: SecurityHeadersOptions;
+  /** Destino de los logs. Por defecto, stdout. Las pruebas lo usan para verificar qué se registra. */
+  logStream?: NodeJS.WritableStream;
 }
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -118,6 +121,7 @@ export function buildApp(options: BuildAppOptions = {}) {
 
     logger: {
       level: 'info',
+      ...(options.logStream && { stream: options.logStream }),
 
       serializers: {
         req(request) {
@@ -135,11 +139,28 @@ export function buildApp(options: BuildAppOptions = {}) {
     },
   });
 
+  // CORS va primero: así también un 429 o un 403 llevan los headers y el frontend en otro
+  // origen puede leer el motivo en vez de ver un error de red opaco.
+  if (options.allowedOrigins) {
+    app.addHook('onRequest', createCorsHook({ allowedOrigins: options.allowedOrigins }));
+  }
+
   if (options.rateLimit) {
     app.addHook('onRequest', createRateLimitHook(options.rateLimit));
   }
 
   app.setErrorHandler(securityErrorHandler);
+
+  // El 404 por defecto de Fastify registra `Route GET:<url> not found` y repite la URL cruda
+  // en el cuerpo: con tokens de OBS o de invitación, y con el query de OAuth. Este handler
+  // responde lo mismo en código y forma, sin la URL.
+  app.setNotFoundHandler((_request, reply) => {
+    reply.code(404).send({
+      message: 'Route not found',
+      error: 'Not Found',
+      statusCode: 404,
+    });
+  });
 
   app.addHook('onSend', createSecurityHeadersHook(options.securityHeaders));
 

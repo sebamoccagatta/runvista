@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
@@ -106,7 +107,7 @@ export function isRunPokemon(value: unknown): value is RunPokemon {
 }
 
 async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...options,
     credentials: 'include',
     cache: 'no-store',

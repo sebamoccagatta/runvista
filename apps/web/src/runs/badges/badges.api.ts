@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import { isBadgeImageUrl } from '@runvista/pokemon/badges';
 
 import { RunApiError } from '../api/runs.api';
@@ -76,7 +77,7 @@ function isState(value: unknown): value is RunBadgesState {
 }
 
 export async function getRunBadges(runId: string, signal?: AbortSignal): Promise<RunBadgesState> {
-  const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/badges`, {
+  const response = await fetch(apiUrl(`/api/runs/${encodeURIComponent(runId)}/badges`), {
     method: 'GET',
     credentials: 'include',
     cache: 'no-store',
@@ -102,7 +103,7 @@ export async function setRunBadge(
   obtained: boolean,
 ): Promise<{ obtainedAt: string | null }> {
   const response = await fetch(
-    `/api/runs/${encodeURIComponent(runId)}/badges/${encodeURIComponent(key)}`,
+    apiUrl(`/api/runs/${encodeURIComponent(runId)}/badges/${encodeURIComponent(key)}`),
     {
       method: 'PUT',
       credentials: 'include',

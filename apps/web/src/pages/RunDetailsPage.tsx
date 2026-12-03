@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { Icon, Card } from '@runvista/ui';
 
+import { apiUrl } from '../config/api-url';
 import { getRun, RunApiError } from '../runs/api/runs.api';
 import { RunBadgesPanel } from '../runs/badges/RunBadgesPanel';
 import { useRunLiveUpdates } from '../runs/live/use-run-live-updates';
@@ -220,7 +221,7 @@ export function RunDetailsPage() {
               Necesitás una sesión de Twitch activa para consultar esta partida.
             </p>
 
-            <a href="/api/auth/twitch/login" className={`${buttonStyles('twitch')} mt-6`}>
+            <a href={apiUrl('/api/auth/twitch/login')} className={`${buttonStyles('twitch')} mt-6`}>
               Iniciar con Twitch
             </a>
           </Card>

@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import {
   RUN_STATUSES,
   type CreateRunInput,
@@ -61,7 +62,7 @@ export function isRun(value: unknown): value is Run {
 }
 
 async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...options,
     credentials: 'include',
     cache: 'no-store',

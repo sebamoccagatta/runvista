@@ -192,6 +192,30 @@ describe('rate limit hook', () => {
     await app.close();
   });
 
+  it('behind one ingress (TRUST_PROXY=1, Northflank) ignores every other client-supplied address header', async () => {
+    const app = createLimitedApp(1);
+
+    // El ingress agrega al final la IP que vio (203.0.113.7). Todo lo demás lo controla
+    // el cliente: entradas previas de X-Forwarded-For, X-Real-IP y Forwarded.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await login(app, '10.0.0.1', {
+        'x-forwarded-for': `1.1.1.${attempt}, 2.2.2.${attempt}, 203.0.113.7`,
+        'x-real-ip': `3.3.3.${attempt}`,
+        forwarded: `for=4.4.4.${attempt}`,
+      });
+    }
+
+    const forged = await login(app, '10.0.0.1', {
+      'x-forwarded-for': '203.0.113.99, 203.0.113.7',
+      'x-real-ip': '203.0.113.99',
+      forwarded: 'for=203.0.113.99',
+    });
+
+    expect(forged.statusCode).toBe(429);
+
+    await app.close();
+  });
+
   it('is off unless the option is given', async () => {
     const app = buildApp();
 

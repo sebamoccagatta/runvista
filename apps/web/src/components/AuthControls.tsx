@@ -1,6 +1,8 @@
 import { buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 
+import { apiUrl } from '../config/api-url';
+
 interface AuthenticatedUser {
   id: string;
   twitchId: string | null;
@@ -30,7 +32,7 @@ export function AuthControls() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch('/api/auth/me', {
+    fetch(apiUrl('/api/auth/me'), {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
@@ -95,7 +97,7 @@ export function AuthControls() {
     setLoggingOut(true);
 
     try {
-      const response = await fetch('/api/auth/logout', {
+      const response = await fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
         credentials: 'include',
       });
@@ -138,7 +140,7 @@ export function AuthControls() {
 
   if (auth.status === 'guest') {
     return (
-      <a href="/api/auth/twitch/login" className={buttonStyles('twitch')}>
+      <a href={apiUrl('/api/auth/twitch/login')} className={buttonStyles('twitch')}>
         Iniciar con Twitch
       </a>
     );
