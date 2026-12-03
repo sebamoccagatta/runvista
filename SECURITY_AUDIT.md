@@ -49,7 +49,7 @@ Actualizado el 2026-12-02:
 
 - P1 (RV-SEC-04, RV-SEC-05 y RV-SEC-06 en la API) quedó mergeado en `999fcc0` (#26): los "pendiente de merge" de la tabla ya no aplican.
 - El despliegue de producción pasa a ser distribuido (Netlify + Northflank + Neon, [ADR 0007](docs/decisions/0007-despliegue-distribuido.md)). El punto del checklist "SPA y API servidas desde el mismo origen" se reemplaza por CORS con lista exacta de orígenes y credenciales; la verificación de `Origin` en escrituras (RV-SEC-04) y `SameSite=Lax` no cambian. `TRUST_PROXY` sigue pendiente de confirmar contra el ingress real ([deployment-distributed.md](docs/architecture/deployment-distributed.md)).
-- RV-SEC-07 sigue abierto: `apps/api/.env.example` sigue sin ser legible para este entorno.
+- RV-SEC-07 **cerrado** el 2026-12-02: la persona responsable del proyecto confirmó que la contraseña histórica de `apps/api/.env.example` siempre fue ficticia. No requiere rotación.
 
 | Hallazgo  | Estado                                                        | Verificación                                                                                                                                                                       |
 | --------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,7 +59,7 @@ Actualizado el 2026-12-02:
 | RV-SEC-04 | **Corregido** (pendiente de merge)                            | Toda escritura exige `Origin` permitido, sin depender de la ruta. Tests: `/api/%72uns`, `/%61pi/runs` y `/API/runs` sin `Origin` → `403`.                                          |
 | RV-SEC-05 | **Corregido** (pendiente de merge)                            | `setErrorHandler` global: `5xx` devuelve `INTERNAL_SERVER_ERROR` sin el mensaje y lo registra completo; `4xx` conserva la forma de Fastify.                                        |
 | RV-SEC-06 | **Corregido en la API** (pendiente de merge); SPA documentada | Headers globales en la API (HSTS solo en producción). Los de la SPA dependen del hosting: ver [security-headers.md](docs/architecture/security-headers.md).                        |
-| RV-SEC-07 | Abierto, requiere tu confirmación                             | `apps/api/.env.example` no es legible para este entorno.                                                                                                                           |
+| RV-SEC-07 | **Cerrado** (2026-12-02)                                      | Confirmado por la persona responsable: la contraseña del ejemplo siempre fue ficticia. Sin rotación necesaria.                                                                     |
 | RV-SEC-08 | Abierto                                                       | El rate limiting, los cupos de conexión y el bus de eventos siguen en memoria de una instancia.                                                                                    |
 
 **Limitaciones de lo corregido:**
@@ -374,7 +374,7 @@ Actualizado el 2026-12-02:
 - [ ] SPA y API servidas desde el mismo origen.
 - [ ] `NODE_ENV=production`, `FRONTEND_ORIGIN` y `TWITCH_REDIRECT_URI` con HTTPS.
 - [ ] Secreto de Twitch y credenciales de base de datos de producción solo en el gestor de secretos del hosting.
-- [ ] Contraseña del `.env.example` confirmada como de ejemplo (RV-SEC-07).
+- [x] Contraseña del `.env.example` confirmada como de ejemplo (RV-SEC-07).
 - [ ] Usuario de base de datos con privilegios mínimos; PostgreSQL sin exposición pública.
 - [ ] Migraciones pendientes aplicadas con `prisma migrate deploy`.
 - [ ] Backups automáticos y una restauración probada.
@@ -395,7 +395,7 @@ Actualizado el 2026-12-02:
 | Límite de cuerpo                                            | `413` con 1.1 MB                                                                                 |
 | Búsqueda de SQL crudo                                       | Ninguno                                                                                          |
 | Patrones de XSS y almacenamiento en el frontend             | Ninguno                                                                                          |
-| Secretos en el árbol y en el historial de Git               | Ninguno real detectado; RV-SEC-07 pendiente                                                      |
+| Secretos en el árbol y en el historial de Git               | Ninguno real detectado; RV-SEC-07 cerrado                                                        |
 | `pnpm audit` (prod y completo)                              | 6 avisos, ninguno explotable en runtime                                                          |
 | Configuración de GitHub (ruleset, Actions, secret scanning) | Leída por API, sin cambios                                                                       |
 | Suite de tests del proyecto                                 | 1089 tests en verde en la última ejecución (2026-11-29); no se volvió a correr en esta auditoría |
