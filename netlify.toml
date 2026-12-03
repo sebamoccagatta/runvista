@@ -1,0 +1,47 @@
+# Netlify: compila y publica SOLO el frontend (apps/web).
+#
+# La base es la raíz del monorepo porque ahí están pnpm-lock.yaml y pnpm-workspace.yaml;
+# pnpm se fija con `packageManager` del package.json raíz (Corepack). La API se despliega
+# aparte en Northflank: nada de este build toca apps/api ni la base de datos.
+#
+# Detalle y variables: docs/architecture/deployment-distributed.md
+
+[build]
+  base = ""
+  command = "pnpm run build:web"
+  publish = "apps/web/dist"
+  # No compila si el commit no cambia nada que afecte al frontend (sale con 0 = omitir).
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- apps/web packages package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json netlify.toml"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Origen público de la API. No es un secreto: queda dentro del bundle.
+  # Debe coincidir con `connect-src` de la CSP de abajo.
+  VITE_API_URL = "https://api.runvista.sebamoccagatta.com"
+
+# SPA: las rutas del cliente (/app, /obs/:token, /invite/:token, ...) sirven index.html.
+# Netlify sirve primero los archivos que existen, así que los assets no se ven afectados.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Headers de la SPA: mismos que infra/production/Caddyfile (docs/architecture/security-headers.md),
+# con la API de otro origen agregada a connect-src.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com data:; connect-src 'self' https://api.runvista.sebamoccagatta.com; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Cross-Origin-Opener-Policy = "same-origin"
+
+# Assets de Vite: nombre con hash, cache largo. El HTML queda con el default de Netlify
+# (`max-age=0, must-revalidate`): no se fija Cache-Control en `/*` porque Netlify combina
+# los valores de todas las reglas que coinciden.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
