@@ -45,6 +45,7 @@ import {
   type ObsOverlayRoutesDependencies,
 } from './modules/run-overlays/obs-overlay.routes.js';
 
+import { createCorsHook } from './security/cors.js';
 import { securityErrorHandler } from './security/error-handler.js';
 import { createRateLimitHook, type RateLimitOptions } from './security/rate-limit.js';
 import {
@@ -137,6 +138,12 @@ export function buildApp(options: BuildAppOptions = {}) {
       },
     },
   });
+
+  // CORS va primero: así también un 429 o un 403 llevan los headers y el frontend en otro
+  // origen puede leer el motivo en vez de ver un error de red opaco.
+  if (options.allowedOrigins) {
+    app.addHook('onRequest', createCorsHook({ allowedOrigins: options.allowedOrigins }));
+  }
 
   if (options.rateLimit) {
     app.addHook('onRequest', createRateLimitHook(options.rateLimit));
