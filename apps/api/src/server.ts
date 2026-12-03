@@ -3,7 +3,7 @@ import 'dotenv/config';
 import type { FastifyRequest } from 'fastify';
 
 import { buildApp } from './app.js';
-import { createPrismaClient } from './db/prisma.js';
+import { createPrismaClient, resolveDatabasePoolSettings } from './db/prisma.js';
 import { resolveServerSecurityConfig, resolveTrustProxy } from './server.config.js';
 
 import { AuthLoginService } from './modules/auth/auth.login-service.js';
@@ -72,7 +72,7 @@ if (process.env.NODE_ENV === 'production' && !twitchConfig.redirectUri.startsWit
   throw new Error('TWITCH_REDIRECT_URI must use HTTPS in production');
 }
 
-const prisma = createPrismaClient(databaseUrl);
+const prisma = createPrismaClient(databaseUrl, resolveDatabasePoolSettings(process.env));
 
 const twitchAuth = new TwitchAuthService(twitchConfig);
 const authUsers = new AuthUserService(prisma);
