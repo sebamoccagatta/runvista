@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -9,8 +10,54 @@ export interface RunLiveVersions {
   badges: number;
 }
 
-const RECONNECT_DELAY_MS = 10_000;
-const MAX_RECONNECT_ATTEMPTS = 3;
+// Backoff exponencial con jitter: 5 s, 10 s, 20 s, 40 s y después 60 s. Cubre un deploy
+// o un reinicio del backend (unos minutos) sin martillar al servidor.
+export const RECONNECT_BASE_DELAY_MS = 5_000;
+export const RECONNECT_MAX_DELAY_MS = 60_000;
+export const MAX_RECONNECT_ATTEMPTS = 8;
+const RECONNECT_JITTER = 0.2;
+
+export function reconnectDelay(attempt: number, random: () => number = Math.random): number {
+  const exponential = Math.min(
+    RECONNECT_BASE_DELAY_MS * 2 ** Math.max(0, attempt - 1),
+    RECONNECT_MAX_DELAY_MS,
+  );
+
+  // ±20 %: evita que todas las pestañas reconecten en el mismo instante.
+  const jitter = 1 + (random() * 2 - 1) * RECONNECT_JITTER;
+
+  return Math.round(exponential * jitter);
+}
+
+type ProbeResult = 'retry' | 'unauthenticated' | 'access-lost';
+
+/**
+ * EventSource no expone el estado HTTP del error. Para distinguir un corte temporal de un
+ * rechazo definitivo se consulta la partida con la misma sesión: 401 es sesión vencida,
+ * 403/404 es acceso perdido (o partida borrada). Cualquier otra cosa se reintenta.
+ */
+async function probeAccess(runId: string): Promise<ProbeResult> {
+  try {
+    const response = await fetch(apiUrl(`/api/runs/${encodeURIComponent(runId)}`), {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+
+    if (response.status === 401) {
+      return 'unauthenticated';
+    }
+
+    if (response.status === 403 || response.status === 404) {
+      return 'access-lost';
+    }
+
+    return 'retry';
+  } catch {
+    // Backend caído o sin red: es temporal.
+    return 'retry';
+  }
+}
 
 /**
  * Mantiene abierto el canal en vivo de la partida. Cuando el dueño o un colaborador
@@ -59,7 +106,9 @@ export function useRunLiveUpdates(
         return;
       }
 
-      const current = new EventSource(endpoint);
+      // La API puede estar en otro origen (Netlify -> Northflank): sin `withCredentials`
+      // el navegador no envía la cookie de sesión y el canal respondería 401.
+      const current = new EventSource(apiUrl(endpoint), { withCredentials: true });
 
       source = current;
 
@@ -87,25 +136,46 @@ export function useRunLiveUpdates(
 
       current.addEventListener('error', () => {
         // Mientras el navegador sigue reintentando por su cuenta no hay nada que hacer.
-        // Si cerró la conexión (por ejemplo, una respuesta HTTP de error), reintentamos
-        // unas pocas veces y después dejamos de insistir.
-        if (current.readyState !== EventSource.CLOSED) {
+        // Si cerró la conexión (una respuesta HTTP de error: 401, 404, 429, 502 de un
+        // deploy...), averiguamos si es definitivo antes de reintentar.
+        if (current.readyState !== EventSource.CLOSED || source !== current) {
           return;
         }
 
         disconnect();
-
-        if (!active || attempts >= MAX_RECONNECT_ATTEMPTS) {
-          return;
-        }
-
-        attempts += 1;
-
-        reconnectTimer = setTimeout(() => {
-          reconnectTimer = null;
-          connect();
-        }, RECONNECT_DELAY_MS);
+        void handleClosed();
       });
+    }
+
+    async function handleClosed() {
+      if (!active || attempts >= MAX_RECONNECT_ATTEMPTS || !runId) {
+        return;
+      }
+
+      const result = await probeAccess(runId);
+
+      if (!active) {
+        return;
+      }
+
+      if (result === 'unauthenticated') {
+        // Sesión vencida: reintentar no sirve. La próxima acción pedirá iniciar sesión.
+        active = false;
+        return;
+      }
+
+      if (result === 'access-lost') {
+        active = false;
+        accessLostRef.current();
+        return;
+      }
+
+      attempts += 1;
+
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, reconnectDelay(attempts));
     }
 
     connect();
