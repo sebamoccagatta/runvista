@@ -3,6 +3,10 @@
 Runvista se despliega como un stack de Docker Compose en un único servidor. Todo vive en
 `infra/production/`. Decisiones en [ADR 0006](../decisions/0006-despliegue-compose-caddy.md).
 
+> El despliegue de producción vigente es el distribuido (Netlify + Northflank + Neon):
+> [deployment-distributed.md](deployment-distributed.md). Este documento sigue siendo válido
+> para un servidor propio.
+
 ```text
 Internet ──80/443──► caddy ──► /api/*  ──► api ──► postgres
                        └──────► SPA estática (apps/web)

@@ -1,7 +1,8 @@
 # Caddy de producción de Runvista.
 #
 # - Sirve la SPA (apps/web) y hace reverse proxy de /api a la API: un solo origen,
-#   como exige la API (no hay CORS) y como asume la CSP.
+#   como asume la CSP. La API también admite un frontend en otro origen (CORS por
+#   FRONTEND_ORIGIN), usado en el despliegue distribuido: docs/architecture/deployment-distributed.md
 # - HTTPS automático (Let's Encrypt) para RUNVISTA_DOMAIN, con redirección de HTTP.
 #   Con un dominio `*.localhost` Caddy usa su CA interna: así se valida en local.
 # - Logs a stdout en JSON, sin tokens ni credenciales. La rotación la hace Docker.
