@@ -1,3 +1,4 @@
+import { apiUrl } from '../config/api-url';
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -32,7 +33,7 @@ function App() {
 
     async function checkConnection() {
       try {
-        const response = await fetch('/api/health', {
+        const response = await fetch(apiUrl('/api/health'), {
           signal: controller.signal,
         });
 

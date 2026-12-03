@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { POKEMON_GAMES, getPokemonGame } from '@runvista/pokemon';
 import { Card } from '@runvista/ui';
 
+import { apiUrl } from '../../config/api-url';
 import { RunApiError } from '../api/runs.api';
 import { inputStyles, primaryButton, secondaryButton } from '../types';
 
@@ -146,7 +147,7 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
             <p className="text-sm text-text-secondary">
               Necesitás iniciar sesión para editar la configuración.
             </p>
-            <a href="/api/auth/twitch/login" className={primaryButton}>
+            <a href={apiUrl('/api/auth/twitch/login')} className={primaryButton}>
               Iniciar con Twitch
             </a>
           </div>

@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import {
   createDefaultOverlayLayout,
   upgradeLayout,
@@ -46,7 +47,7 @@ function isRunOverlay(value: unknown, runId: string): value is RunOverlay {
 }
 
 async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...options,
     credentials: 'include',
     cache: 'no-store',

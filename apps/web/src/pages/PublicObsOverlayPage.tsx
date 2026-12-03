@@ -1,3 +1,4 @@
+import { apiUrl } from '../config/api-url';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 
@@ -146,7 +147,9 @@ function PublicObsOverlayContent({ token }: { token: string }) {
     let requestController: AbortController | null = null;
     let requestSequence = 0;
 
-    const endpoint = `/api/obs/overlays/${encodeURIComponent(token)}`;
+    // El token de OBS es la única credencial: nunca se envían cookies (ni en fetch ni en
+    // EventSource, que por defecto no las manda a otro origen).
+    const endpoint = apiUrl(`/api/obs/overlays/${encodeURIComponent(token)}`);
 
     const eventsEndpoint = `${endpoint}/events`;
 

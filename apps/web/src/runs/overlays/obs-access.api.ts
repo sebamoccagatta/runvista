@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import { RunApiError } from '../api/runs.api';
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
@@ -23,7 +24,7 @@ function isValidToken(value: unknown): value is string {
 }
 
 export async function getObsAccess(runId: string, overlayId: string): Promise<ObsAccessStatus> {
-  const response = await fetch(accessPath(runId, overlayId), {
+  const response = await fetch(apiUrl(accessPath(runId, overlayId)), {
     method: 'GET',
     credentials: 'include',
     cache: 'no-store',
@@ -63,7 +64,7 @@ export async function getObsAccess(runId: string, overlayId: string): Promise<Ob
 }
 
 export async function generateObsAccess(runId: string, overlayId: string): Promise<string> {
-  const response = await fetch(accessPath(runId, overlayId), {
+  const response = await fetch(apiUrl(accessPath(runId, overlayId)), {
     method: 'POST',
     credentials: 'include',
     cache: 'no-store',
@@ -83,7 +84,7 @@ export async function generateObsAccess(runId: string, overlayId: string): Promi
 }
 
 export async function revokeObsAccess(runId: string, overlayId: string): Promise<void> {
-  const response = await fetch(accessPath(runId, overlayId), {
+  const response = await fetch(apiUrl(accessPath(runId, overlayId)), {
     method: 'DELETE',
     credentials: 'include',
     cache: 'no-store',

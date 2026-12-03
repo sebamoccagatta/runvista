@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 
 import { Icon } from '@runvista/ui';
 
+import { apiUrl } from '../config/api-url';
 import {
   createRun,
   deleteRun,
@@ -259,7 +260,7 @@ export function DashboardPage() {
               Iniciá sesión con Twitch para crear tus partidas y acceder a tus desafíos.
             </p>
 
-            <a href="/api/auth/twitch/login" className={`${buttonStyles('twitch')} mt-6`}>
+            <a href={apiUrl('/api/auth/twitch/login')} className={`${buttonStyles('twitch')} mt-6`}>
               Iniciar con Twitch
             </a>
           </div>

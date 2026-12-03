@@ -1,3 +1,4 @@
+import { apiUrl } from '../../config/api-url';
 import { isPokemonGameId } from '@runvista/pokemon';
 
 import { RunApiError } from '../api/runs.api';
@@ -56,7 +57,7 @@ function isConfiguration(value: unknown): value is RunConfiguration {
 }
 
 async function request(runId: string, options: RequestInit): Promise<RunConfiguration | null> {
-  const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/configuration`, {
+  const response = await fetch(apiUrl(`/api/runs/${encodeURIComponent(runId)}/configuration`), {
     ...options,
     credentials: 'include',
     cache: 'no-store',

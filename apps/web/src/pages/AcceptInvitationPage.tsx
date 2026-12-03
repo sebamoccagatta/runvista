@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { Card } from '@runvista/ui';
 
+import { apiUrl } from '../config/api-url';
 import { RunApiError } from '../runs/api/runs.api';
 import {
   acceptInvitation,
@@ -176,7 +177,7 @@ export function AcceptInvitationPage() {
             </p>
 
             <a
-              href="/api/auth/twitch/login"
+              href={apiUrl('/api/auth/twitch/login')}
               className={buttonStyles('twitch')}
               onClick={() => savePendingInvitation(token)}
             >
