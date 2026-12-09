@@ -105,6 +105,9 @@ model RunPokemon {
   // Clave de la Poké Ball usada en la captura (ver @runvista/pokemon/pokeballs).
   pokeBall String? @db.VarChar(30)
 
+  // Clave del objeto equipado (ver @runvista/pokemon/held-items). Sin objeto = null.
+  heldItem String? @db.VarChar(40)
+
   status   RunPokemonStatus @default(BOX)
   teamSlot Int?
 

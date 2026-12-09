@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { isBadgeImageUrl } from '@runvista/pokemon/badges';
+import { isHeldItemKey } from '@runvista/pokemon/held-items';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 
 import { isOverlayLayout, type OverlayLayout } from '../runs/overlays/overlay.api';
@@ -91,6 +92,12 @@ function isTeamPokemon(value: unknown): value is OverlayTeamPokemon {
     value.pokeBall === null ||
     (typeof value.pokeBall === 'string' && isPokeBallKey(value.pokeBall));
 
+  // Snapshots anteriores a heldItem no tienen el campo.
+  const validHeldItem =
+    value.heldItem === undefined ||
+    value.heldItem === null ||
+    (typeof value.heldItem === 'string' && isHeldItemKey(value.heldItem));
+
   return (
     validSpecies &&
     validPokemonId &&
@@ -98,6 +105,7 @@ function isTeamPokemon(value: unknown): value is OverlayTeamPokemon {
     validLevel &&
     typeof value.isShiny === 'boolean' &&
     validPokeBall &&
+    validHeldItem &&
     validSlot
   );
 }

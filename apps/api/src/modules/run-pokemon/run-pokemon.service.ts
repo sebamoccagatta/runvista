@@ -82,6 +82,7 @@ export class RunPokemonService {
             level: data.level ?? null,
             isShiny: data.isShiny,
             pokeBall: data.pokeBall ?? null,
+            heldItem: data.heldItem ?? null,
             status: data.status,
             teamSlot: data.status === 'TEAM' ? data.teamSlot! : null,
           },
@@ -178,6 +179,9 @@ export class RunPokemonService {
             }),
             ...(data.pokeBall !== undefined && {
               pokeBall: data.pokeBall,
+            }),
+            ...(data.heldItem !== undefined && {
+              heldItem: data.heldItem,
             }),
           },
         });

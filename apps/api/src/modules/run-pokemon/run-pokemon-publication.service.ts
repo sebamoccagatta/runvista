@@ -25,6 +25,7 @@ async function loadTeam(tx: Transaction, runId: string): Promise<PublishedPokemo
       level: true,
       isShiny: true,
       pokeBall: true,
+      heldItem: true,
       teamSlot: true,
     },
     orderBy: { teamSlot: 'asc' },
@@ -42,6 +43,7 @@ async function loadTeam(tx: Transaction, runId: string): Promise<PublishedPokemo
       level: member.level,
       isShiny: member.isShiny,
       pokeBall: member.pokeBall,
+      heldItem: member.heldItem,
       teamSlot: member.teamSlot,
     };
   });

@@ -22,6 +22,10 @@
       "types": "./dist/pokeballs.d.ts",
       "import": "./dist/pokeballs.js"
     },
+    "./held-items": {
+      "types": "./dist/held-items.d.ts",
+      "import": "./dist/held-items.js"
+    },
     "./badges": {
       "types": "./dist/badges.d.ts",
       "import": "./dist/badges.js"
@@ -34,7 +38,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "generate:species": "node scripts/generate-species.mjs",
-    "generate:varieties": "node scripts/generate-varieties.mjs"
+    "generate:varieties": "node scripts/generate-varieties.mjs",
+    "generate:held-items": "node scripts/generate-held-items.mjs"
   },
   "devDependencies": {
     "typescript": "~5.9.3"

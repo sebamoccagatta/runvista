@@ -1,3 +1,4 @@
+import { isHeldItemKey } from '@runvista/pokemon/held-items';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { z } from 'zod';
 
@@ -11,6 +12,12 @@ export const publishedPokemonSchema = z.strictObject({
   pokeBall: z
     .string()
     .refine(isPokeBallKey, { error: 'Unsupported Poke Ball' })
+    .nullable()
+    .default(null),
+  // Snapshots publicados antes de esta versión no tienen heldItem.
+  heldItem: z
+    .string()
+    .refine(isHeldItemKey, { error: 'Unsupported held item' })
     .nullable()
     .default(null),
   teamSlot: z.number().int().min(1).max(6),

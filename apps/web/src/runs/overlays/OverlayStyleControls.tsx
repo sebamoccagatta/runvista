@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 
 import {
+  DEFAULT_ITEM_STYLE,
   FONT_FAMILIES,
+  ITEM_CORNERS,
   OVERLAY_STYLE_LIMITS,
   type FontFamily,
+  type ItemCorner,
   type OverlayStyle,
 } from '@runvista/overlay-engine';
 
@@ -21,6 +24,13 @@ export interface OverlayStyleControlsProps {
   overridden?: Partial<Record<StyleGroup, boolean>>;
   onResetGroup?: (group: StyleGroup) => void;
 }
+
+const CORNER_LABELS: Record<ItemCorner, string> = {
+  'top-left': 'Arriba a la izquierda',
+  'top-right': 'Arriba a la derecha',
+  'bottom-left': 'Abajo a la izquierda',
+  'bottom-right': 'Abajo a la derecha',
+};
 
 const FONT_LABELS: Record<FontFamily, string> = {
   sans: 'Sans (Inter)',
@@ -134,6 +144,8 @@ export function OverlayStyleControls({
   onResetGroup,
 }: OverlayStyleControlsProps) {
   const { card, label, ball } = style;
+  // Los diseños anteriores al objeto equipado no guardan este grupo: se muestra el default.
+  const item = style.item ?? DEFAULT_ITEM_STYLE;
   const limits = OVERLAY_STYLE_LIMITS;
 
   return (
@@ -298,6 +310,44 @@ export function OverlayStyleControls({
           step={0.05}
           display={percent(ball.scale)}
           onChange={(value) => onChange('ball', { scale: value })}
+        />
+      </Group>
+
+      <Group
+        title="Objeto equipado"
+        group="item"
+        overridden={overridden.item === true}
+        onReset={onResetGroup}
+      >
+        <label
+          htmlFor={`${idPrefix}-item-corner`}
+          className="flex min-h-10 items-center justify-between gap-3 text-sm"
+        >
+          <span>Esquina</span>
+
+          <select
+            id={`${idPrefix}-item-corner`}
+            value={item.corner}
+            onChange={(event) => onChange('item', { corner: event.target.value as ItemCorner })}
+            className={`${inputStyles} !w-auto !px-3 !py-2`}
+          >
+            {ITEM_CORNERS.map((corner) => (
+              <option key={corner} value={corner}>
+                {CORNER_LABELS[corner]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <RangeField
+          id={`${idPrefix}-item-size`}
+          label="Tamaño del objeto"
+          value={item.size}
+          min={limits.itemSize.min}
+          max={limits.itemSize.max}
+          step={1}
+          display={`${item.size} %`}
+          onChange={(value) => onChange('item', { size: value })}
         />
       </Group>
     </div>

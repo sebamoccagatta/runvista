@@ -37,6 +37,7 @@ function normalize(pokemon: PublishedPokemon) {
     pokemon.level,
     pokemon.isShiny,
     pokemon.pokeBall,
+    pokemon.heldItem,
   ];
 }
 

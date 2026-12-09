@@ -6,6 +6,7 @@ import { getPokemonVariety } from '@runvista/pokemon/varieties';
 import {
   FONT_FAMILY_STACKS,
   diffTeamSnapshots,
+  getItemIconPlacement,
   fitFontSize,
   getDetailFontSize,
   getTeamMemberFingerprint,
@@ -13,6 +14,7 @@ import {
   hexToRgba,
   resolveElementStyle,
 } from '@runvista/overlay-engine';
+import { getHeldItem } from '@runvista/pokemon/held-items';
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 
 import { getPokemonSpriteUrls } from '../pokemon/pokemon-sprites';
@@ -31,6 +33,8 @@ export interface OverlayTeamPokemon {
   isShiny: boolean;
   // Clave de la Poké Ball. Snapshots anteriores pueden no incluirla.
   pokeBall?: string | null;
+  // Clave del objeto equipado. Snapshots anteriores pueden no incluirla.
+  heldItem?: string | null;
   teamSlot: number | null;
   status?: 'TEAM' | 'BOX' | 'FAINTED';
   id?: string;
@@ -43,6 +47,10 @@ interface OverlayRendererProps {
 }
 
 const NO_BADGES: OverlayBadge[] = [];
+
+// Sombra del icono del objeto: la misma que las medallas obtenidas.
+const ITEM_SHADOW_FILTER =
+  'drop-shadow(0 0 1px rgba(0,0,0,1)) drop-shadow(0 0 4px rgba(0,0,0,0.9)) drop-shadow(0 5px 8px rgba(0,0,0,0.8))';
 
 // Relleno horizontal de la etiqueta del texto (`px-3`), en píxeles del lienzo.
 const LABEL_PADDING_X = 12;
@@ -308,6 +316,10 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
           availableWidth: textWidth,
         });
 
+        const heldItem = member.heldItem ? getHeldItem(member.heldItem) : undefined;
+        const showItem = heldItem !== undefined && element.showItem !== false;
+        const itemIcon = showItem ? getItemIconPlacement(style.item, element.height) : undefined;
+
         const hasText =
           element.showNickname ||
           element.showSpecies ||
@@ -370,6 +382,28 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
                 </div>
               </div>
             </div>
+
+            {heldItem && itemIcon && (
+              // Icono del objeto sobre la tarjeta, con la sombra de las medallas para leerse
+              // sobre cualquier fondo. Va después del sprite para quedar encima.
+              <img
+                src={heldItem.imageUrl}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="async"
+                className="pointer-events-none absolute object-contain"
+                style={{
+                  width: itemIcon.size,
+                  height: itemIcon.size,
+                  top: itemIcon.top,
+                  bottom: itemIcon.bottom,
+                  left: itemIcon.left,
+                  right: itemIcon.right,
+                  filter: ITEM_SHADOW_FILTER,
+                }}
+              />
+            )}
 
             {hasText && (
               <div

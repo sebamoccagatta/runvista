@@ -1,6 +1,7 @@
 import { hasOnlyKeys, isInteger, isRecord } from './guards.js';
 import {
   cloneOverlayStyle,
+  DEFAULT_ITEM_STYLE,
   DEFAULT_OVERLAY_STYLE,
   isValidOverlayStyle,
   isValidStylePatch,
@@ -25,6 +26,8 @@ export interface OverlayElementGeometry {
   showNickname: boolean;
   showSpecies: boolean;
   showLevel: boolean;
+  /** Dibuja el objeto equipado del Pokémon. Sin valor se trata como activo. */
+  showItem?: boolean;
 }
 
 export interface OverlayElement extends OverlayElementGeometry {
@@ -99,6 +102,7 @@ const GEOMETRY_KEYS = [
   'showNickname',
   'showSpecies',
   'showLevel',
+  'showItem',
 ] as const;
 
 function isValidGeometry(element: unknown, allowStyle: boolean): element is OverlayElementGeometry {
@@ -111,7 +115,8 @@ function isValidGeometry(element: unknown, allowStyle: boolean): element is Over
     return false;
   }
 
-  const { slot, x, y, width, height, visible, showNickname, showSpecies, showLevel } = element;
+  const { slot, x, y, width, height, visible, showNickname, showSpecies, showLevel, showItem } =
+    element;
 
   if (
     !isInteger(slot) ||
@@ -139,7 +144,8 @@ function isValidGeometry(element: unknown, allowStyle: boolean): element is Over
     typeof visible === 'boolean' &&
     typeof showNickname === 'boolean' &&
     typeof showSpecies === 'boolean' &&
-    typeof showLevel === 'boolean'
+    typeof showLevel === 'boolean' &&
+    (showItem === undefined || typeof showItem === 'boolean')
   );
 }
 
@@ -179,6 +185,7 @@ function copyGeometry(element: OverlayElementGeometry): OverlayElementGeometry {
     showNickname: element.showNickname,
     showSpecies: element.showSpecies,
     showLevel: element.showLevel,
+    ...(element.showItem !== undefined ? { showItem: element.showItem } : {}),
   };
 }
 
@@ -328,12 +335,16 @@ export function translateElements<T extends OverlayElementGeometry>(
  * Estilo efectivo de un espacio: el estilo común con el ajuste del espacio
  * encima, grupo por grupo (card, label, ball).
  */
-export function resolveElementStyle(layout: OverlayLayout, element: OverlayElement): OverlayStyle {
+export function resolveElementStyle(
+  layout: OverlayLayout,
+  element: OverlayElement,
+): Required<OverlayStyle> {
   const patch = element.style ?? {};
 
   return {
     card: { ...layout.style.card, ...patch.card },
     label: { ...layout.style.label, ...patch.label },
     ball: { ...layout.style.ball, ...patch.ball },
+    item: { ...DEFAULT_ITEM_STYLE, ...layout.style.item, ...patch.item },
   };
 }
