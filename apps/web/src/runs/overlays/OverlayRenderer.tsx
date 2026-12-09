@@ -6,6 +6,7 @@ import { getPokemonVariety } from '@runvista/pokemon/varieties';
 import {
   FONT_FAMILY_STACKS,
   diffTeamSnapshots,
+  fitFontSize,
   getDetailFontSize,
   getTeamMemberFingerprint,
   getTeamSlotMembers,
@@ -42,6 +43,9 @@ interface OverlayRendererProps {
 }
 
 const NO_BADGES: OverlayBadge[] = [];
+
+// Relleno horizontal de la etiqueta del texto (`px-3`), en píxeles del lienzo.
+const LABEL_PADDING_X = 12;
 
 /**
  * Claves de las medallas que acaban de obtenerse, con un token que cambia en cada
@@ -288,6 +292,22 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
 
         const detailFontSize = getDetailFontSize(style.label.fontSize);
 
+        // Una sola línea por dato: si el texto no entra, se achica en vez de partirse
+        // en dos, que empujaría y achicaría el sprite. Descontamos el borde y el
+        // relleno horizontal de la etiqueta (px-3 = 12 px por lado).
+        const textWidth = element.width - style.card.borderWidth * 2 - LABEL_PADDING_X * 2;
+
+        const nameFontSize = fitFontSize({
+          text: displayName,
+          fontSize: style.label.fontSize,
+          availableWidth: textWidth,
+        });
+        const speciesFontSize = fitFontSize({
+          text: formName,
+          fontSize: detailFontSize,
+          availableWidth: textWidth,
+        });
+
         const hasText =
           element.showNickname ||
           element.showSpecies ||
@@ -353,7 +373,7 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
 
             {hasText && (
               <div
-                className="relative max-w-full rounded-lg px-3 py-1.5 text-center font-bold leading-tight"
+                className="relative max-w-full whitespace-nowrap rounded-lg px-3 py-1.5 text-center font-bold leading-tight"
                 style={{
                   backgroundColor: hexToRgba(style.label.background, style.label.backgroundOpacity),
                   color: style.label.color,
@@ -362,12 +382,21 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
                   textShadow: style.label.shadow ? '0 2px 4px rgba(0,0,0,0.8)' : 'none',
                 }}
               >
-                {element.showNickname && <span>{displayName}</span>}
+                {element.showNickname && (
+                  // Sin `block` el tamaño del renglón lo fijaría la fuente del rótulo,
+                  // no la ajustada; con `block` + elipsis, lo que no entre se corta limpio.
+                  <span
+                    className="block overflow-hidden text-ellipsis"
+                    style={{ fontSize: nameFontSize }}
+                  >
+                    {displayName}
+                  </span>
+                )}
 
                 {element.showSpecies && (!element.showNickname || displayName !== formName) && (
                   <span
-                    className="block font-medium"
-                    style={{ fontSize: detailFontSize, opacity: 0.9 }}
+                    className="block overflow-hidden text-ellipsis font-medium"
+                    style={{ fontSize: speciesFontSize, opacity: 0.9 }}
                   >
                     {formName}
                   </span>
@@ -410,6 +439,7 @@ export function OverlayRenderer({ layout, pokemon, badges = NO_BADGES }: Overlay
                   colors={badge.colors}
                   imageUrl={badge.imageUrl}
                   obtained={badge.obtained}
+                  shadow
                   className="h-full w-auto aspect-square"
                 />
               </div>

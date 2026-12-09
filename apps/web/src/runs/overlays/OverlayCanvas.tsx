@@ -5,6 +5,7 @@ import {
   OVERLAY_ELEMENT_SIZE,
   hexToRgba,
   resolveElementStyle,
+  translateElements,
   type OverlayBadgesGeometry,
 } from '@runvista/overlay-engine';
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
@@ -39,6 +40,8 @@ interface Gesture {
   startX: number;
   startY: number;
   element: Geometry;
+  // Todos los espacios al empezar el gesto, si se está moviendo el equipo completo.
+  group: OverlayElement[] | null;
 }
 
 // El bloque de medallas es una fila: puede ocupar todo el lienzo, no solo un espacio.
@@ -88,6 +91,7 @@ export function OverlayCanvas({
   const canvasRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
+  const [moveTogether, setMoveTogether] = useState(false);
 
   const team = pokemon.filter((item) => item.status === 'TEAM' && item.teamSlot !== null);
 
@@ -114,6 +118,8 @@ export function OverlayCanvas({
       startX: event.clientX,
       startY: event.clientY,
       element: { ...element },
+      // Las medallas y el redimensionado siguen siendo individuales.
+      group: moveTogether && mode === 'move' && target !== 'badges' ? layout.elements : null,
     };
 
     if (target !== 'badges') {
@@ -141,6 +147,11 @@ export function OverlayCanvas({
     const deltaY = Math.round(
       ((event.clientY - gesture.startY) * layout.canvas.height) / rect.height,
     );
+
+    if (gesture.group) {
+      onChange({ ...layout, elements: translateElements(gesture.group, deltaX, deltaY) });
+      return;
+    }
 
     const original = gesture.element;
     const maxSize = gesture.target === 'badges' ? layout.canvas.width : MAX_SLOT_SIZE;
@@ -196,10 +207,22 @@ export function OverlayCanvas({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-text-secondary">
-          Arrastrá los elementos para moverlos. Usá la esquina inferior derecha para cambiar su
-          tamaño.
-        </p>
+        <div className="space-y-2">
+          <p className="text-xs text-text-secondary">
+            Arrastrá los elementos para moverlos. Usá la esquina inferior derecha para cambiar su
+            tamaño.
+          </p>
+
+          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-accent"
+              checked={moveTogether}
+              onChange={(event) => setMoveTogether(event.target.checked)}
+            />
+            Mover todo el equipo junto
+          </label>
+        </div>
         <span className="rounded-lg border border-white/10 px-3 py-1 text-xs text-text-secondary">
           1920 × 1080
         </span>

@@ -8,6 +8,8 @@ interface BadgeIconProps {
   /** Imagen real de la medalla. Si falta o no carga, se dibuja un escudo con los colores. */
   imageUrl?: string;
   className?: string;
+  /** Halo oscuro alrededor del icono para que se distinga sobre cualquier fondo (overlay). */
+  shadow?: boolean;
 }
 
 const OUTLINE = '#1b1b1b';
@@ -15,16 +17,35 @@ const OUTLINE = '#1b1b1b';
 // Las pendientes se ven apagadas; las obtenidas, con todo su color.
 const PENDING_FILTER = 'grayscale(1) opacity(0.35)';
 
+// Contorno oscuro ceñido, un halo más amplio y una sombra marcada debajo.
+const SHADOW_FILTER =
+  'drop-shadow(0 0 1px rgba(0,0,0,1)) drop-shadow(0 0 4px rgba(0,0,0,0.9)) drop-shadow(0 5px 8px rgba(0,0,0,0.8))';
+
+// La sombra es solo para las obtenidas: las pendientes quedan apagadas y sin realce.
+function buildFilter(obtained: boolean, shadow: boolean): string | undefined {
+  if (!obtained) {
+    return PENDING_FILTER;
+  }
+
+  return shadow ? SHADOW_FILTER : undefined;
+}
+
 /**
  * Icono de una medalla. Usa la imagen real y, si no está disponible, un escudo
  * vectorial propio con los colores del gimnasio. La interfaz muestra solo el icono:
  * el nombre va en el `aria-label` del control que lo contiene.
  */
-export function BadgeIcon({ colors, obtained, imageUrl, className }: BadgeIconProps) {
+export function BadgeIcon({
+  colors,
+  obtained,
+  imageUrl,
+  className,
+  shadow = false,
+}: BadgeIconProps) {
   // Si la imagen falla, recordamos cuál para no reintentarla en cada render.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  const filter = obtained ? undefined : PENDING_FILTER;
+  const filter = buildFilter(obtained, shadow);
 
   if (imageUrl && failedUrl !== imageUrl) {
     return (
