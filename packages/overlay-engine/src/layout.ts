@@ -295,6 +295,36 @@ export function upgradeLayout(value: unknown): OverlayLayout | null {
 }
 
 /**
+ * Desplaza todos los espacios la misma distancia, conservando su disposición.
+ * El desplazamiento se limita para que el grupo entero siga dentro del lienzo:
+ * si un espacio toca el borde, todos se detienen ahí en vez de apilarse.
+ * Se consideran también los espacios ocultos, porque el layout debe seguir siendo válido.
+ */
+export function translateElements<T extends OverlayElementGeometry>(
+  elements: readonly T[],
+  deltaX: number,
+  deltaY: number,
+): T[] {
+  if (elements.length === 0) {
+    return [];
+  }
+
+  const minX = Math.min(...elements.map((element) => element.x));
+  const minY = Math.min(...elements.map((element) => element.y));
+  const maxRight = Math.max(...elements.map((element) => element.x + element.width));
+  const maxBottom = Math.max(...elements.map((element) => element.y + element.height));
+
+  const appliedX = Math.max(-minX, Math.min(deltaX, OVERLAY_CANVAS_WIDTH - maxRight));
+  const appliedY = Math.max(-minY, Math.min(deltaY, OVERLAY_CANVAS_HEIGHT - maxBottom));
+
+  return elements.map((element) => ({
+    ...element,
+    x: element.x + appliedX,
+    y: element.y + appliedY,
+  }));
+}
+
+/**
  * Estilo efectivo de un espacio: el estilo común con el ajuste del espacio
  * encima, grupo por grupo (card, label, ball).
  */
