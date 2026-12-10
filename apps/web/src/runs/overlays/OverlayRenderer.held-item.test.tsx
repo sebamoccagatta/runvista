@@ -72,7 +72,7 @@ describe('OverlayRenderer held item icon', () => {
       <OverlayRenderer layout={layout} pokemon={[member({ heldItem: 'leftovers' })]} />,
     );
 
-    const [icon] = itemIcons(container);
+    const icon = itemIcons(container)[0];
 
     expect(icon!.style.bottom).toBe('4px');
     expect(icon!.style.left).toBe('4px');
