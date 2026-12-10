@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import {
+  applyStyleChanges,
   cloneOverlayStyle,
   DEFAULT_OVERLAY_STYLE,
   resolveElementStyle,
@@ -134,10 +135,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
   }
 
   function updateCommonStyle<G extends StyleGroup>(group: G, changes: Partial<OverlayStyle[G]>) {
-    changeLayout({
-      ...layout,
-      style: { ...layout.style, [group]: { ...layout.style[group], ...changes } },
-    });
+    changeLayout({ ...layout, style: applyStyleChanges(layout.style, group, changes) });
   }
 
   function resetCommonStyle() {
@@ -564,6 +562,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                             ['showNickname', 'Mostrar apodo'],
                             ['showSpecies', 'Mostrar especie'],
                             ['showLevel', 'Mostrar nivel'],
+                            ['showItem', 'Mostrar objeto equipado'],
                           ] as const
                         ).map(([field, label]) => (
                           <label
@@ -574,7 +573,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
                             <input
                               type="checkbox"
                               className="h-4 w-4 accent-accent"
-                              checked={selectedElement[field]}
+                              checked={selectedElement[field] ?? true}
                               onChange={(event) =>
                                 updateElement(selectedSlot, {
                                   [field]: event.target.checked,

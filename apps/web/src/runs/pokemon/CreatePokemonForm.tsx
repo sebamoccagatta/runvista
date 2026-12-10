@@ -9,6 +9,7 @@ import {
   type RunPokemon,
 } from './pokemon.api';
 import { PokemonSpeciesSelect } from './PokemonSpeciesSelect';
+import { HeldItemSelect } from './HeldItemSelect';
 import { PokeBallSelect } from './PokeBallSelect';
 import { PokemonVarietySelect } from './PokemonVarietySelect';
 
@@ -40,6 +41,7 @@ export function CreatePokemonForm({
   const [level, setLevel] = useState('');
   const [isShiny, setIsShiny] = useState(false);
   const [pokeBall, setPokeBall] = useState<string | null>(null);
+  const [heldItem, setHeldItem] = useState<string | null>(null);
   const [status, setStatus] = useState<PokemonStatus>('BOX');
   const [teamSlot, setTeamSlot] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,6 +70,7 @@ export function CreatePokemonForm({
     setLevel('');
     setIsShiny(false);
     setPokeBall(null);
+    setHeldItem(null);
     setStatus('BOX');
     setTeamSlot(null);
     setError(null);
@@ -103,6 +106,7 @@ export function CreatePokemonForm({
         level: parsedLevel,
         isShiny,
         pokeBall,
+        heldItem,
         status,
         ...(status === 'TEAM' ? { teamSlot } : {}),
       });
@@ -186,6 +190,13 @@ export function CreatePokemonForm({
           id="pokemon-poke-ball"
           value={pokeBall}
           onChange={setPokeBall}
+          disabled={saving}
+        />
+
+        <HeldItemSelect
+          id="pokemon-held-item"
+          value={heldItem}
+          onChange={setHeldItem}
           disabled={saving}
         />
 

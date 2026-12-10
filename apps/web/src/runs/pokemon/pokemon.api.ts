@@ -1,4 +1,5 @@
 import { apiUrl } from '../../config/api-url';
+import { isHeldItemKey } from '@runvista/pokemon/held-items';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
@@ -19,6 +20,8 @@ export interface RunPokemon {
   isShiny: boolean;
   // Clave de la Poké Ball. Respuestas antiguas pueden no incluirla.
   pokeBall?: string | null;
+  // Clave del objeto equipado. Respuestas antiguas pueden no incluirla.
+  heldItem?: string | null;
   status: PokemonStatus;
   teamSlot: number | null;
   createdAt: string;
@@ -32,6 +35,7 @@ export interface CreatePokemonInput {
   level?: number | null;
   isShiny?: boolean;
   pokeBall?: string | null;
+  heldItem?: string | null;
   status?: PokemonStatus;
   teamSlot?: number | null;
 }
@@ -44,6 +48,7 @@ export interface UpdatePokemonInput {
   level?: number | null;
   isShiny?: boolean;
   pokeBall?: string | null;
+  heldItem?: string | null;
 }
 
 export interface MovePokemonInput {
@@ -99,6 +104,8 @@ export function isRunPokemon(value: unknown): value is RunPokemon {
     typeof data.isShiny === 'boolean' &&
     (data.pokeBall == null ||
       (typeof data.pokeBall === 'string' && isPokeBallKey(data.pokeBall))) &&
+    (data.heldItem == null ||
+      (typeof data.heldItem === 'string' && isHeldItemKey(data.heldItem))) &&
     isPokemonStatus(data.status) &&
     validPosition &&
     typeof data.createdAt === 'string' &&

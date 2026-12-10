@@ -3,11 +3,13 @@ import { useRef, useState, type PointerEvent } from 'react';
 import {
   FONT_FAMILY_STACKS,
   OVERLAY_ELEMENT_SIZE,
+  getItemIconPlacement,
   hexToRgba,
   resolveElementStyle,
   translateElements,
   type OverlayBadgesGeometry,
 } from '@runvista/overlay-engine';
+import { getHeldItem } from '@runvista/pokemon/held-items';
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 import { getPokemonSpecies } from '@runvista/pokemon/species';
 import { getPokemonVariety } from '@runvista/pokemon/varieties';
@@ -46,6 +48,29 @@ interface Gesture {
 
 // El bloque de medallas es una fila: puede ocupar todo el lienzo, no solo un espacio.
 const MAX_SLOT_SIZE = 600;
+
+/** Caja del icono del objeto con sus medidas convertidas por `toUnit` (p. ej. cqw). */
+function itemIconBox(
+  item: Parameters<typeof getItemIconPlacement>[0],
+  cardHeight: number,
+  toUnit: (pixels: number) => string,
+): Record<string, string> {
+  const placement = getItemIconPlacement(item, cardHeight);
+  const box: Record<string, string> = {
+    width: toUnit(placement.size),
+    height: toUnit(placement.size),
+  };
+
+  for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+    const value = placement[side];
+
+    if (value !== undefined) {
+      box[side] = toUnit(value);
+    }
+  }
+
+  return box;
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
@@ -327,6 +352,23 @@ export function OverlayCanvas({
                           />
                         </div>
                       </div>
+
+                      {member.heldItem &&
+                        element.showItem !== false &&
+                        getHeldItem(member.heldItem) && (
+                          <img
+                            src={getHeldItem(member.heldItem)?.imageUrl}
+                            alt=""
+                            aria-hidden="true"
+                            draggable={false}
+                            className="pointer-events-none absolute object-contain"
+                            style={{
+                              ...itemIconBox(style.item, element.height, cq),
+                              filter:
+                                'drop-shadow(0 0 1px rgba(0,0,0,1)) drop-shadow(0 0 4px rgba(0,0,0,0.9))',
+                            }}
+                          />
+                        )}
 
                       {(element.showNickname || element.showSpecies || element.showLevel) && (
                         <div

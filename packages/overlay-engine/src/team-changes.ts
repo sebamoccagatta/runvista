@@ -11,6 +11,7 @@ export interface TeamChangeMember {
   isShiny: boolean;
   nickname: string | null;
   pokeBall?: string | null;
+  heldItem?: string | null;
   teamSlot: number | null;
   status?: 'TEAM' | 'BOX' | 'FAINTED';
 }
@@ -53,6 +54,7 @@ export function getTeamMemberFingerprint(member: TeamChangeMember): string {
     member.isShiny,
     member.nickname ?? null,
     member.pokeBall ?? null,
+    member.heldItem ?? null,
   ]);
 }
 

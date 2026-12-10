@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 
+import { HeldItemSelect } from './HeldItemSelect';
 import { PokeBallSelect } from './PokeBallSelect';
 
 import { getPokemonSpecies } from '@runvista/pokemon/species';
@@ -34,6 +35,7 @@ export function EditPokemonForm({
   const [isShiny, setIsShiny] = useState(pokemon.isShiny);
 
   const [pokeBall, setPokeBall] = useState<string | null>(pokemon.pokeBall ?? null);
+  const [heldItem, setHeldItem] = useState<string | null>(pokemon.heldItem ?? null);
 
   const [pokemonId, setPokemonId] = useState<number | null>(pokemon.pokemonId ?? null);
 
@@ -76,6 +78,8 @@ export function EditPokemonForm({
 
   const pokeBallChanged = pokeBall !== (pokemon.pokeBall ?? null);
 
+  const heldItemChanged = heldItem !== (pokemon.heldItem ?? null);
+
   const varietyChanged = pokemonId !== (pokemon.pokemonId ?? null);
 
   const hasChanges =
@@ -84,7 +88,8 @@ export function EditPokemonForm({
     levelChanged ||
     shinyChanged ||
     varietyChanged ||
-    pokeBallChanged;
+    pokeBallChanged ||
+    heldItemChanged;
 
   const canSubmit =
     validSpecies && validNickname && validLevel && validVariety && hasChanges && !saving;
@@ -110,6 +115,7 @@ export function EditPokemonForm({
       ...(levelChanged ? { level: parsedLevel } : {}),
       ...(shinyChanged ? { isShiny } : {}),
       ...(pokeBallChanged ? { pokeBall } : {}),
+      ...(heldItemChanged ? { heldItem } : {}),
       ...(varietyChanged ? { pokemonId } : {}),
     };
 
@@ -210,6 +216,13 @@ export function EditPokemonForm({
           id={`edit-poke-ball-${pokemon.id}`}
           value={pokeBall}
           onChange={setPokeBall}
+          disabled={saving}
+        />
+
+        <HeldItemSelect
+          id={`edit-held-item-${pokemon.id}`}
+          value={heldItem}
+          onChange={setHeldItem}
           disabled={saving}
         />
 

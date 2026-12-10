@@ -112,6 +112,7 @@ describe('CreatePokemonForm', () => {
       level: null,
       isShiny: false,
       pokeBall: null,
+      heldItem: null,
       status: 'BOX',
     });
   });
