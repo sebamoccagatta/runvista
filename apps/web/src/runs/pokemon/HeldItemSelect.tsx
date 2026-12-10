@@ -16,7 +16,9 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-/** Agrupa los objetos por categoría, conservando el orden del catálogo. */
+const collator = new Intl.Collator('es', { sensitivity: 'base' });
+
+/** Agrupa los objetos por categoría. Categorías y objetos salen en orden alfabético. */
 function groupByCategory(items: readonly HeldItem[]): [string, HeldItem[]][] {
   const groups = new Map<string, HeldItem[]>();
 
@@ -24,7 +26,12 @@ function groupByCategory(items: readonly HeldItem[]): [string, HeldItem[]][] {
     groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
   }
 
-  return [...groups];
+  return [...groups]
+    .sort(([a], [b]) => collator.compare(a, b))
+    .map(([category, list]) => [
+      category,
+      [...list].sort((a, b) => collator.compare(a.name, b.name)),
+    ]);
 }
 
 export function HeldItemSelect({ id, value, onChange, disabled = false }: HeldItemSelectProps) {
