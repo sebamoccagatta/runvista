@@ -36,7 +36,7 @@ function selectGreninja() {
 
   fireEvent.click(
     screen.getByRole('option', {
-      name: /Greninja/,
+      name: /^Greninja\s*#0658$/,
     }),
   );
 }

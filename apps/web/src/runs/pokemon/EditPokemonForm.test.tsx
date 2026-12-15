@@ -89,7 +89,7 @@ describe('EditPokemonForm', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Especie Pokémon' }), {
       target: { value: 'Raichu' },
     });
-    fireEvent.click(screen.getByRole('option', { name: /Raichu/ }));
+    fireEvent.click(screen.getByRole('option', { name: /^Raichu\s*#0026$/ }));
     saveChanges();
 
     await waitFor(() => {

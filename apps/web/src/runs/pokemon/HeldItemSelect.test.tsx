@@ -37,3 +37,23 @@ describe('HeldItemSelect', () => {
     expect(onChange).toHaveBeenCalledWith(null);
   });
 });
+
+describe('HeldItemSelect ordering', () => {
+  it('lists categories and items in alphabetical order', () => {
+    const { container } = render(<HeldItemSelect id="held" value={null} onChange={vi.fn()} />);
+
+    const categories = Array.from(container.querySelectorAll('optgroup')).map(
+      (group) => group.label,
+    );
+    const sorted = [...categories].sort((a, b) => a.localeCompare(b, 'es'));
+
+    expect(categories).toEqual(sorted);
+
+    const firstGroup = container.querySelector('optgroup');
+    const names = Array.from(firstGroup!.querySelectorAll('option')).map(
+      (option) => option.textContent,
+    );
+
+    expect(names).toEqual([...names].sort((a, b) => a!.localeCompare(b!, 'es')));
+  });
+});

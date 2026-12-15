@@ -9,7 +9,7 @@ Los streamers quieren mostrar en el overlay el objeto que lleva cada Pokémon, c
 
 ## Decisión
 
-- **Catálogo curado** en `@runvista/pokemon/held-items`, con 159 entradas usadas como objeto equipado. Cada entrada tiene `key`, nombre en español, categoría e `imageUrl` del repositorio de sprites de PokeAPI. Los datos se generan con `pnpm --filter @runvista/pokemon run generate:held-items`, que valida cada clave, nombre y sprite contra PokeAPI y no escribe nada si alguno falla.
+- **Catálogo curado** en `@runvista/pokemon/held-items`, con 290 entradas usadas como objeto equipado. Cada entrada tiene `key`, nombre en español, categoría e `imageUrl` del repositorio de sprites de PokeAPI. Los datos se generan con `pnpm --filter @runvista/pokemon run generate:held-items`, que valida cada clave, nombre y sprite contra PokeAPI y no escribe nada si alguno falla.
 - **Persistencia:** `RunPokemon.heldItem String? @db.VarChar(40)`, con la clave del catálogo o `null`. La API valida la clave contra el catálogo.
 - **Overlay:**
   - Por espacio, `showItem` (booleano, activo por defecto).
