@@ -37,3 +37,7 @@ https://runvista.sebamoccagatta.com
 Monorepo modular con desarrollo incremental.
 
 La rama main contiene únicamente cambios validados.
+
+---
+
+<sub>Created by [Woden](https://www.instagram.com/createdbywoden/)</sub>

@@ -1,6 +1,7 @@
 import { BrandMark, Icon } from '@runvista/ui';
 import { NavLink, Outlet, useLocation } from 'react-router';
 
+import wodenIsotype from '../assets/woden/woden-isotipo-blanco.svg';
 import { AuthControls } from '../components/AuthControls';
 
 function Navigation({ creator = false }: { creator?: boolean }) {
@@ -54,6 +55,15 @@ export function SiteLayout() {
       <footer className="site-footer">
         <span>Runvista. Tu partida tiene una historia.</span>
         <span>Hecho para crear en directo · En desarrollo</span>
+        <a
+          className="site-footer-signature"
+          href="https://www.instagram.com/createdbywoden/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <img src={wodenIsotype} alt="" aria-hidden="true" width={16} height={16} />
+          <span>Created by Woden</span>
+        </a>
       </footer>
     </div>
   );
