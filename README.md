@@ -1,42 +1,41 @@
 ﻿# Runvista
 
-Plataforma pública para streamers de Pokémon.
+[**Abrir Runvista**](https://runvista.sebamoccagatta.com)
 
-Permite gestionar partidas, equipos, capturas,
-medallas y overlays sincronizados con OBS.
+Runvista es una aplicación web para streamers de Pokémon. Te permite registrar tus partidas y mostrar su progreso en OBS sin editar el overlay cada vez que cambia tu equipo.
 
 ## Estado
 
-Fase 0: preparación del repositorio y entorno.
+Runvista está disponible en producción. Podés iniciar sesión con Twitch y crear una partida. La carga de datos es manual: la aplicación no lee el juego ni el emulador.
 
-## Objetivos
+## Qué podés hacer
 
-- Gestión multiusuario.
-- Partidas Pokémon y desafíos Nuzlocke.
-- Equipos, cajas, cementerio y encuentros.
-- Editor visual de overlays para OBS.
-- Integración con Twitch.
-- Colaboración segura.
-- Actualizaciones en tiempo real.
+- Organizar partidas, equipos, capturas, cajas, Pokémon caídos y medallas.
+- Registrar evoluciones y objetos equipados.
+- Personalizar un overlay y agregarlo a OBS como fuente de navegador. Los cambios visibles del equipo se publican sin volver a copiar la URL.
+- Invitar a un colaborador a una partida para que actualice el equipo mientras jugás.
 
-## Tecnologías previstas
+### Validación pendiente
 
-- TypeScript
-- React + Vite
-- Tailwind CSS
-- Node.js + Fastify
-- PostgreSQL + Prisma
-- pnpm workspaces
+Queda por verificar de punta a punta el flujo colaborativo en producción: invitar a una segunda cuenta de Twitch, cambiar un integrante del equipo y confirmar que tanto el panel como la fuente de navegador de OBS se actualicen sin recargar.
 
-## Dominio previsto
+## Stack
 
-https://runvista.sebamoccagatta.com
+- **Frontend:** TypeScript, React, Vite y Tailwind CSS. Desplegado en Netlify.
+- **Backend:** Node.js y Fastify. Desplegado en Northflank.
+- **Base de datos:** PostgreSQL con Prisma en Neon.
+- **Repositorio:** monorepo con pnpm workspaces. CI con GitHub Actions.
 
 ## Desarrollo
 
-Monorepo modular con desarrollo incremental.
+El repositorio usa Node.js 22 y pnpm 10.34.9. Para instalar dependencias y levantar el frontend y la API en local (con las variables de entorno ya configuradas):
 
-La rama main contiene únicamente cambios validados.
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Los cambios se trabajan en ramas separadas y se revisan por pull request antes de integrarse en `main`.
 
 ---
 
