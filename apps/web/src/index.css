@@ -179,6 +179,29 @@ button:disabled {
   color: var(--color-text-secondary);
   border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 }
+.site-footer-signature {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  opacity: 0.8;
+  transition: opacity 0.15s ease;
+}
+.site-footer-signature img {
+  display: block;
+  flex: none;
+}
+.site-footer-signature:hover,
+.site-footer-signature:focus-visible {
+  color: var(--color-text-primary);
+  opacity: 1;
+}
+.site-footer-signature:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
 .creator-shell {
   display: grid;
   grid-template-columns: 184px minmax(0, 1fr);
