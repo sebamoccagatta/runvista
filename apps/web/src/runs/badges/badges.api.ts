@@ -26,7 +26,14 @@ export interface OverlayBadge {
 
 export type RunBadgesState =
   | { configured: false; badges: [] }
-  | { configured: true; gameId: string; levelCapIncrease: number; badges: RunBadge[] };
+  | {
+      configured: true;
+      gameId: string;
+      levelCapIncrease: number;
+      badges: RunBadge[];
+      /** Opcional: la web y la API se despliegan por separado. */
+      league?: { name: string; role: 'elite' | 'champion'; levelCap: number }[] | null;
+    };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 
@@ -54,6 +61,24 @@ function isBadge(value: unknown): value is RunBadge {
   );
 }
 
+function isLeague(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+
+  return Array.isArray(value) && value.every(isLeagueMember);
+}
+
+function isLeagueMember(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+
+  const data = value as Record<string, unknown>;
+
+  return (
+    typeof data.name === 'string' &&
+    (data.role === 'elite' || data.role === 'champion') &&
+    typeof data.levelCap === 'number'
+  );
+}
+
 function isState(value: unknown): value is RunBadgesState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false;
@@ -72,7 +97,8 @@ function isState(value: unknown): value is RunBadgesState {
   return (
     data.configured === true &&
     typeof data.gameId === 'string' &&
-    typeof data.levelCapIncrease === 'number'
+    typeof data.levelCapIncrease === 'number' &&
+    isLeague(data.league)
   );
 }
 

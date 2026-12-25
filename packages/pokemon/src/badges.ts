@@ -476,6 +476,174 @@ const BADGES_BY_GAME: Readonly<Record<string, readonly GameBadge[]>> = Object.fr
   violet: PALDEA_SCARLET_VIOLET,
 });
 
+export type LeagueRole = 'elite' | 'champion';
+
+export interface LeagueMember {
+  /** Nombre del rival tal como aparece en el juego. */
+  name: string;
+  role: LeagueRole;
+  /** Nivel de su Pokémon más alto en el primer combate, sin aumento. */
+  levelCap: number;
+}
+
+type LeagueEntry = readonly [name: string, role: LeagueRole, levelCap: number];
+
+function league(entries: readonly LeagueEntry[]): readonly LeagueMember[] {
+  return Object.freeze(
+    entries.map(([name, role, levelCap]) => Object.freeze({ name, role, levelCap })),
+  );
+}
+
+// Liga completa en orden de combate, con el campeón al final. Primer combate de cada
+// rival, sin revanchas (PokémonDB; Espada/Escudo, Serebii). Galar no tiene Alto Mando:
+// solo se carga el campeón.
+const KANTO_LEAGUE = league([
+  ['Lorelei', 'elite', 56],
+  ['Bruno', 'elite', 58],
+  ['Agatha', 'elite', 60],
+  ['Lance', 'elite', 62],
+  ['Blue', 'champion', 65],
+]);
+
+const KANTO_REMAKE_LEAGUE = league([
+  ['Lorelei', 'elite', 54],
+  ['Bruno', 'elite', 56],
+  ['Agatha', 'elite', 58],
+  ['Lance', 'elite', 60],
+  ['Blue', 'champion', 63],
+]);
+
+const JOHTO_LEAGUE = league([
+  ['Will', 'elite', 42],
+  ['Koga', 'elite', 44],
+  ['Bruno', 'elite', 46],
+  ['Karen', 'elite', 47],
+  ['Lance', 'champion', 50],
+]);
+
+const HOENN_RUBY_SAPPHIRE_LEAGUE = league([
+  ['Sidney', 'elite', 49],
+  ['Phoebe', 'elite', 51],
+  ['Glacia', 'elite', 53],
+  ['Drake', 'elite', 55],
+  ['Steven', 'champion', 58],
+]);
+
+const HOENN_EMERALD_LEAGUE = league([
+  ['Sidney', 'elite', 49],
+  ['Phoebe', 'elite', 51],
+  ['Glacia', 'elite', 53],
+  ['Drake', 'elite', 55],
+  ['Wallace', 'champion', 58],
+]);
+
+const HOENN_ORAS_LEAGUE = league([
+  ['Sidney', 'elite', 52],
+  ['Phoebe', 'elite', 53],
+  ['Glacia', 'elite', 54],
+  ['Drake', 'elite', 55],
+  ['Steven', 'champion', 59],
+]);
+
+const SINNOH_DIAMOND_PEARL_LEAGUE = league([
+  ['Aaron', 'elite', 57],
+  ['Bertha', 'elite', 59],
+  ['Flint', 'elite', 61],
+  ['Lucian', 'elite', 63],
+  ['Cynthia', 'champion', 66],
+]);
+
+const SINNOH_PLATINUM_LEAGUE = league([
+  ['Aaron', 'elite', 53],
+  ['Bertha', 'elite', 55],
+  ['Flint', 'elite', 57],
+  ['Lucian', 'elite', 59],
+  ['Cynthia', 'champion', 62],
+]);
+
+// En Negro/Blanco el campeón es Alder (postjuego). Su tope es el de la primera pelea.
+const UNOVA_BLACK_WHITE_LEAGUE = league([
+  ['Shauntal', 'elite', 50],
+  ['Grimsley', 'elite', 50],
+  ['Caitlin', 'elite', 50],
+  ['Marshal', 'elite', 50],
+  ['Alder', 'champion', 77],
+]);
+
+const UNOVA_BLACK2_WHITE2_LEAGUE = league([
+  ['Shauntal', 'elite', 58],
+  ['Grimsley', 'elite', 58],
+  ['Caitlin', 'elite', 58],
+  ['Marshal', 'elite', 58],
+  ['Iris', 'champion', 59],
+]);
+
+const KALOS_LEAGUE = league([
+  ['Malva', 'elite', 65],
+  ['Wikstrom', 'elite', 65],
+  ['Drasna', 'elite', 65],
+  ['Siebold', 'elite', 65],
+  ['Diantha', 'champion', 68],
+]);
+
+const LETS_GO_LEAGUE = league([
+  ['Lorelei', 'elite', 52],
+  ['Bruno', 'elite', 53],
+  ['Agatha', 'elite', 54],
+  ['Lance', 'elite', 55],
+  ['Trace', 'champion', 57],
+]);
+
+const GALAR_LEAGUE = league([['Leon', 'champion', 65]]);
+
+const PALDEA_LEAGUE = league([
+  ['Rika', 'elite', 58],
+  ['Poppy', 'elite', 59],
+  ['Larry', 'elite', 60],
+  ['Hassel', 'elite', 61],
+  ['Geeta', 'champion', 62],
+]);
+
+const LEAGUE_BY_GAME: Readonly<Record<string, readonly LeagueMember[]>> = Object.freeze({
+  red: KANTO_LEAGUE,
+  blue: KANTO_LEAGUE,
+  yellow: KANTO_LEAGUE,
+  gold: JOHTO_LEAGUE,
+  silver: JOHTO_LEAGUE,
+  crystal: JOHTO_LEAGUE,
+  ruby: HOENN_RUBY_SAPPHIRE_LEAGUE,
+  sapphire: HOENN_RUBY_SAPPHIRE_LEAGUE,
+  emerald: HOENN_EMERALD_LEAGUE,
+  firered: KANTO_REMAKE_LEAGUE,
+  leafgreen: KANTO_REMAKE_LEAGUE,
+  diamond: SINNOH_DIAMOND_PEARL_LEAGUE,
+  pearl: SINNOH_DIAMOND_PEARL_LEAGUE,
+  platinum: SINNOH_PLATINUM_LEAGUE,
+  heartgold: JOHTO_LEAGUE,
+  soulsilver: JOHTO_LEAGUE,
+  black: UNOVA_BLACK_WHITE_LEAGUE,
+  white: UNOVA_BLACK_WHITE_LEAGUE,
+  'black-2': UNOVA_BLACK2_WHITE2_LEAGUE,
+  'white-2': UNOVA_BLACK2_WHITE2_LEAGUE,
+  x: KALOS_LEAGUE,
+  y: KALOS_LEAGUE,
+  'omega-ruby': HOENN_ORAS_LEAGUE,
+  'alpha-sapphire': HOENN_ORAS_LEAGUE,
+  'lets-go-pikachu': LETS_GO_LEAGUE,
+  'lets-go-eevee': LETS_GO_LEAGUE,
+  sword: GALAR_LEAGUE,
+  shield: GALAR_LEAGUE,
+  'brilliant-diamond': SINNOH_DIAMOND_PEARL_LEAGUE,
+  'shining-pearl': SINNOH_DIAMOND_PEARL_LEAGUE,
+  scarlet: PALDEA_LEAGUE,
+  violet: PALDEA_LEAGUE,
+});
+
+/** Liga completa del juego en orden de combate, con el campeón al final; `null` si no hay datos. */
+export function getGameLeague(gameId: string): readonly LeagueMember[] | null {
+  return LEAGUE_BY_GAME[gameId] ?? null;
+}
+
 const NO_BADGES: readonly GameBadge[] = Object.freeze([]);
 
 /** Medallas del juego en orden de gimnasio; vacío si el juego no tiene datos. */

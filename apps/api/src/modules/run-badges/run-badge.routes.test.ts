@@ -18,6 +18,7 @@ function createTestApp(
       gameId: 'red',
       levelCapIncrease: 10,
       badges: [],
+      league: [{ name: 'Blue', role: 'champion', levelCap: 72 }],
     }),
     setBadge: vi.fn().mockResolvedValue({
       status: 'OK',
@@ -87,6 +88,7 @@ describe('Run badge routes', () => {
       configured: true,
       gameId: 'red',
       levelCapIncrease: 10,
+      league: [{ name: 'Blue', role: 'champion', levelCap: 72 }],
     });
     expect(response.headers['cache-control']).toBe('no-store');
   });

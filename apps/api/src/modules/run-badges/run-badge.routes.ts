@@ -66,6 +66,7 @@ export function createRunBadgeRoutes({
         gameId: result.gameId,
         levelCapIncrease: result.levelCapIncrease,
         badges: result.badges,
+        league: result.league,
       });
     });
 
