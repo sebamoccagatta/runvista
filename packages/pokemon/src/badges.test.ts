@@ -6,6 +6,7 @@ import {
   calculateLevelCap,
   getGameBadge,
   getGameBadges,
+  getGameLeague,
   hasGameBadges,
   isBadgeImageUrl,
   isGameBadgeKey,
@@ -371,5 +372,51 @@ describe('isBadgeImageUrl', () => {
     expect(isBadgeImageUrl('javascript:alert(1)')).toBe(false);
     expect(isBadgeImageUrl(undefined)).toBe(false);
     expect(isBadgeImageUrl(42)).toBe(false);
+  });
+});
+
+describe('getGameLeague', () => {
+  it('covers every game that has badges', () => {
+    for (const { id } of POKEMON_GAMES) {
+      expect(getGameLeague(id) !== null, id).toBe(hasGameBadges(id));
+    }
+  });
+
+  it('lists every member in order and ends with exactly one champion', () => {
+    for (const { id } of POKEMON_GAMES) {
+      const league = getGameLeague(id);
+
+      if (!league) continue;
+
+      expect(
+        league.filter((member) => member.role === 'champion'),
+        id,
+      ).toHaveLength(1);
+      expect(league.at(-1)?.role, id).toBe('champion');
+    }
+  });
+
+  it('gives the full Kanto league with the champion last', () => {
+    expect(getGameLeague('red')?.map((member) => member.name)).toEqual([
+      'Lorelei',
+      'Bruno',
+      'Agatha',
+      'Lance',
+      'Blue',
+    ]);
+  });
+
+  it('distinguishes versions of the same region', () => {
+    expect(getGameLeague('firered')?.at(-1)).toEqual({
+      name: 'Blue',
+      role: 'champion',
+      levelCap: 63,
+    });
+    expect(getGameLeague('black')?.at(-1)).toEqual({
+      name: 'Alder',
+      role: 'champion',
+      levelCap: 77,
+    });
+    expect(getGameLeague('unknown')).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 import {
   calculateLevelCap,
   getGameBadges,
+  getGameLeague,
   isGameBadgeKey,
   type GameBadge,
+  type LeagueMember,
 } from '@runvista/pokemon/badges';
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
@@ -31,6 +33,8 @@ export type GetRunBadgesResult =
       gameId: string;
       levelCapIncrease: number;
       badges: RunBadgeView[];
+      /** Tope de la Liga con el aumento del run; `null` si el juego no tiene datos. */
+      league: LeagueMember[] | null;
     };
 
 export type SetRunBadgeResult =
@@ -79,7 +83,14 @@ export class RunBadgeService {
       obtainedAt: obtainedAt.get(badge.key) ?? null,
     }));
 
-    return { found: true, configured: true, gameId, levelCapIncrease, badges };
+    const league = getGameLeague(gameId);
+    const leagueView =
+      league?.map((member) => ({
+        ...member,
+        levelCap: calculateLevelCap(member.levelCap, levelCapIncrease),
+      })) ?? null;
+
+    return { found: true, configured: true, gameId, levelCapIncrease, badges, league: leagueView };
   }
 
   async setBadge(

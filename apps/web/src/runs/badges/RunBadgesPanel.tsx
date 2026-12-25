@@ -162,6 +162,7 @@ export function RunBadgesPanel({
   const badges = state?.configured ? state.badges : [];
   const nextBadge = badges.find((badge) => !badge.obtained);
   const regionCount = groupByRegion(badges).length;
+  const league = state?.configured ? (state.league ?? null) : null;
 
   return (
     <section aria-labelledby="badges-heading">
@@ -271,6 +272,34 @@ export function RunBadgesPanel({
                 </ul>
               </div>
             ))}
+
+            {league && league.length > 0 && (
+              <section aria-labelledby="league-heading" className="space-y-3">
+                <h4 id="league-heading" className="text-sm font-semibold text-text-secondary">
+                  Liga Pokémon
+                </h4>
+
+                <ul className="divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-surface-raised">
+                  {league.map((member) => (
+                    <li
+                      key={member.name}
+                      className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm"
+                    >
+                      <span className={member.role === 'champion' ? 'font-semibold' : undefined}>
+                        {member.name}
+                        {member.role === 'champion' && (
+                          <span className="ml-2 text-xs text-accent">Campeón</span>
+                        )}
+                      </span>
+
+                      <span className="tabular-nums text-text-secondary">
+                        Nv. {member.levelCap}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
 

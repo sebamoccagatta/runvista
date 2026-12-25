@@ -242,3 +242,32 @@ describe('RunBadgesPanel', () => {
     expect(await screen.findByText('Necesitás iniciar sesión para ver las medallas.')).toBeTruthy();
   });
 });
+
+describe('RunBadgesPanel league', () => {
+  it('lists every league member with its level cap, champion last', async () => {
+    vi.mocked(getRunBadges).mockResolvedValue({
+      configured: true,
+      gameId: 'red',
+      levelCapIncrease: 10,
+      badges: [badge()],
+      league: [
+        { name: 'Lorelei', role: 'elite', levelCap: 62 },
+        { name: 'Blue', role: 'champion', levelCap: 72 },
+      ],
+    });
+
+    render(<RunBadgesPanel runId={runId} />);
+
+    expect(await screen.findByText('Liga Pokémon')).toBeTruthy();
+    expect(screen.getByText('Lorelei')).toBeTruthy();
+    expect(screen.getByText('Campeón')).toBeTruthy();
+    expect(screen.getByText('Nv. 72')).toBeTruthy();
+  });
+
+  it('omits the league when the response does not include it', async () => {
+    render(<RunBadgesPanel runId={runId} />);
+
+    await screen.findByText(/Próximo tope/);
+    expect(screen.queryByText('Liga Pokémon')).toBeNull();
+  });
+});
