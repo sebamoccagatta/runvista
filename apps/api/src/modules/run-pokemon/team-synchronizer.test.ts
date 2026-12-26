@@ -11,6 +11,11 @@ import { RunPokemonService } from './run-pokemon.service.js';
 import { createTeamAutoPublisher } from './team-auto-publisher.js';
 import { TeamSynchronizer } from './team-synchronizer.js';
 
+// El cliente de Prisma se genera al compilar y CI corre las pruebas antes.
+vi.mock('../../generated/prisma/client.js', () => ({
+  Prisma: { TransactionIsolationLevel: { Serializable: 'Serializable' } },
+}));
+
 const ownerId = '550e8400-e29b-41d4-a716-446655440000';
 const collaboratorId = '550e8400-e29b-41d4-a716-446655440001';
 const strangerId = '550e8400-e29b-41d4-a716-446655440002';
