@@ -30,6 +30,10 @@ interface SseClient {
 const apps: App[] = [];
 const clients: SseClient[] = [];
 
+// Respuestas cuyo cuerpo no se lee. Hay que conservarlas: si el recolector de basura se lleva
+// una, `fetch` cancela su conexión y la API libera el cupo en medio del test.
+const heldResponses: Response[] = [];
+
 function createTestApp() {
   const service = {
     getObsAccess: vi.fn().mockResolvedValue({
@@ -181,6 +185,8 @@ async function connectSse(baseUrl: string, accessToken = token): Promise<SseClie
 }
 
 afterEach(async () => {
+  heldResponses.length = 0;
+
   for (const client of clients.splice(0)) {
     client.close();
   }
@@ -264,6 +270,7 @@ describe('OBS SSE integration', () => {
       });
 
       expect(response.status).toBe(200);
+      heldResponses.push(response);
     }
 
     const overLimit = await fetch(`${baseUrl}/api/obs/overlays/${token}/events`);
