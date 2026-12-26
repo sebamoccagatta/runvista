@@ -148,6 +148,9 @@ export function createRunCollaboratorRoutes({
         return reply.code(404).send({ error: 'RUN_NOT_FOUND' });
       }
 
+      // Igual que al expulsar a alguien: sus pestañas abiertas dejan de recibir avisos.
+      overlayEventBus.removeMember(params.data.runId, request.actorId!);
+
       return reply.code(204).send();
     });
 

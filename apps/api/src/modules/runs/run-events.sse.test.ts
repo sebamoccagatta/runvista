@@ -23,6 +23,10 @@ interface SseClient {
 const apps: App[] = [];
 const clients: SseClient[] = [];
 
+// Respuestas cuyo cuerpo no se lee. Hay que conservarlas: si el recolector de basura se lleva
+// una, `fetch` cancela su conexión y la API libera el cupo en medio del test.
+const heldResponses: Response[] = [];
+
 function createTestApp({
   canView = true,
   signedIn = true,
@@ -132,6 +136,8 @@ async function connect(app: App, id = runId): Promise<SseClient> {
 }
 
 afterEach(async () => {
+  heldResponses.length = 0;
+
   for (const client of clients.splice(0)) {
     client.close();
   }
@@ -252,6 +258,7 @@ describe('GET /api/runs/:runId/events', () => {
       });
 
       expect(response.status).toBe(200);
+      heldResponses.push(response);
     }
 
     const overLimit = await fetch(`${baseUrl}/api/runs/${runId}/events`);

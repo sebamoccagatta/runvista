@@ -47,6 +47,8 @@ Consecuencias verificadas por pruebas de integración:
 5. Límites: 20 conexiones por partida y 500 en total. Por encima, `503` con `Retry-After`.
 6. Si el búfer de escritura supera 64 KB, la conexión se cierra para no acumular datos.
 
+7. El stream es dueño de todos sus recursos (suscripción, heartbeat y cupo) y los libera una sola vez, al cerrarse por cualquier motivo. Como `close` no se repite, al crearlo se mira también si el cliente ya se había ido durante la validación.
+
 No hay polling mientras SSE está conectado.
 
 ## Recuperación en el cliente
@@ -57,7 +59,7 @@ No hay polling mientras SSE está conectado.
 
 ## Cierre del servidor (AUD-04)
 
-`SIGINT` y `SIGTERM` llaman a `app.close()`. El hook `preClose` envía `server-shutdown` a todos los streams activos y después se desconecta Prisma. Si el cierre supera 10 s, el proceso termina de forma forzada.
+`SIGINT` y `SIGTERM` llaman a `app.close()`. El hook `preClose` envía `server-shutdown` a todos los streams activos y después se desconecta Prisma. Una conexión que todavía estaba validando su acceso recibe `503` y no abre el stream. Si el cierre supera 10 s, el proceso termina de forma forzada.
 
 ## Limitación conocida
 

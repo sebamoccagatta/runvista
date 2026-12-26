@@ -112,7 +112,7 @@ describe('useRunLiveUpdates', () => {
 
     const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
 
-    expect(result.current).toEqual({ pokemon: 0, badges: 0 });
+    expect(result.current).toMatchObject({ pokemon: 0, badges: 0 });
   });
 
   it('counts each change so the panels know when to refresh', () => {
@@ -120,13 +120,13 @@ describe('useRunLiveUpdates', () => {
 
     act(() => lastSource().emit('connected'));
 
-    expect(result.current).toEqual({ pokemon: 0, badges: 0 });
+    expect(result.current).toMatchObject({ pokemon: 0, badges: 0 });
 
     act(() => lastSource().emit('pokemon-changed'));
     act(() => lastSource().emit('pokemon-changed'));
     act(() => lastSource().emit('badges-changed'));
 
-    expect(result.current).toEqual({ pokemon: 2, badges: 1 });
+    expect(result.current).toMatchObject({ pokemon: 2, badges: 1 });
   });
 
   it('refreshes everything when the connection comes back, in case it missed something', () => {
@@ -135,7 +135,7 @@ describe('useRunLiveUpdates', () => {
     act(() => lastSource().emit('connected'));
     act(() => lastSource().emit('connected'));
 
-    expect(result.current).toEqual({ pokemon: 1, badges: 1 });
+    expect(result.current).toMatchObject({ pokemon: 1, badges: 1 });
   });
 
   it('closes the channel and reports it when access is lost', () => {
@@ -154,7 +154,7 @@ describe('useRunLiveUpdates', () => {
   it('lets the browser handle a dropped connection by itself', () => {
     vi.useFakeTimers();
 
-    renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+    const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
 
     const source = lastSource();
 
@@ -164,6 +164,7 @@ describe('useRunLiveUpdates', () => {
 
     expect(source.closed).toBe(false);
     expect(FakeEventSource.instances).toHaveLength(1);
+    expect(result.current.status).toBe('reconnecting');
   });
 
   describe('when the server closes the channel', () => {
@@ -250,6 +251,126 @@ describe('useRunLiveUpdates', () => {
 
       // La conexión inicial más el máximo de reintentos.
       expect(FakeEventSource.instances).toHaveLength(MAX_RECONNECT_ATTEMPTS + 1);
+    });
+
+    async function exhaustAttempts() {
+      for (let attempt = 0; attempt < MAX_RECONNECT_ATTEMPTS; attempt += 1) {
+        await closeWithError(lastSource());
+        await act(async () => vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS));
+      }
+
+      await closeWithError(lastSource());
+    }
+
+    it('says it is reconnecting until the connection is back, and then refreshes', async () => {
+      mockProbe({ status: 502 });
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+
+      act(() => lastSource().emit('connected'));
+      expect(result.current.status).toBe('connected');
+
+      await closeWithError(lastSource());
+      expect(result.current.status).toBe('reconnecting');
+
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(result.current.status).toBe('reconnecting');
+
+      act(() => lastSource().emit('connected'));
+      expect(result.current).toMatchObject({ status: 'connected', pokemon: 1, badges: 1 });
+    });
+
+    it('refreshes also when the very first connection had failed', async () => {
+      mockProbe({ status: 503 });
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+
+      await closeWithError(lastSource());
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      act(() => lastSource().emit('connected'));
+
+      expect(result.current).toMatchObject({ status: 'connected', pokemon: 1, badges: 1 });
+    });
+
+    it('goes offline when the attempts run out, and recovers with a manual retry', async () => {
+      mockProbe({ status: 503 });
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+
+      act(() => lastSource().emit('connected'));
+      await exhaustAttempts();
+
+      expect(result.current.status).toBe('offline');
+
+      const opened = FakeEventSource.instances.length;
+
+      // Un doble clic no debe abrir dos conexiones.
+      act(() => {
+        result.current.retry();
+        result.current.retry();
+      });
+
+      expect(FakeEventSource.instances).toHaveLength(opened + 1);
+      expect(result.current.status).toBe('reconnecting');
+
+      act(() => lastSource().emit('connected'));
+      expect(result.current).toMatchObject({ status: 'connected', pokemon: 1, badges: 1 });
+    });
+
+    it('gets a full round of automatic attempts after a manual retry', async () => {
+      mockProbe({ status: 503 });
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+
+      await exhaustAttempts();
+      act(() => result.current.retry());
+      await closeWithError(lastSource());
+
+      expect(result.current.status).toBe('reconnecting');
+
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      await exhaustAttempts();
+
+      expect(result.current.status).toBe('offline');
+    });
+
+    it('ignores a manual retry while it is still reconnecting on its own', async () => {
+      mockProbe({ status: 503 });
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+
+      await closeWithError(lastSource());
+      act(() => result.current.retry());
+
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+
+    it('reports lost access, not a connection problem, when the last attempt finds it', async () => {
+      mockProbe({ status: 503 });
+      const onAccessLost = vi.fn();
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, onAccessLost));
+
+      for (let attempt = 0; attempt < MAX_RECONNECT_ATTEMPTS; attempt += 1) {
+        await closeWithError(lastSource());
+        await act(async () => vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS));
+      }
+
+      mockProbe({ status: 404 });
+      await closeWithError(lastSource());
+
+      expect(onAccessLost).toHaveBeenCalledTimes(1);
+      expect(result.current.status).toBe('idle');
+    });
+
+    it('tells an expired session apart from a connection problem', async () => {
+      mockProbe({ status: 401 });
+
+      const { result } = renderHook(() => useRunLiveUpdates(runId, vi.fn()));
+
+      await closeWithError(lastSource());
+
+      expect(result.current.status).toBe('signed-out');
     });
 
     it('starts the backoff over after a successful reconnection', async () => {

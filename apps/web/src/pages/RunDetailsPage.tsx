@@ -7,6 +7,7 @@ import { Icon, Card } from '@runvista/ui';
 import { apiUrl } from '../config/api-url';
 import { getRun, RunApiError } from '../runs/api/runs.api';
 import { RunBadgesPanel } from '../runs/badges/RunBadgesPanel';
+import { RunLiveStatusNotice } from '../runs/live/RunLiveStatusNotice';
 import { useRunLiveUpdates } from '../runs/live/use-run-live-updates';
 import { getHighestTeamLevel } from '../runs/badges/team-level';
 import { CollaboratorsPanel } from '../runs/collaborators/CollaboratorsPanel';
@@ -245,6 +246,10 @@ export function RunDetailsPage() {
             onRetry={handleRetry}
           />
         </div>
+      )}
+
+      {detail.status === 'ready' && (
+        <RunLiveStatusNotice status={live.status} onRetry={live.retry} />
       )}
 
       {detail.status === 'ready' && (
