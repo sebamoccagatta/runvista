@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { MemoryRouter, Route, Routes } from 'react-router';
 
@@ -324,6 +324,79 @@ describe('RunDetailsPage', () => {
     );
 
     expect(await screen.findByText('Dashboard de prueba')).toBeDefined();
+  });
+});
+
+describe('RunDetailsPage live connection', () => {
+  class FakeEventSource {
+    static readonly CLOSED = 2;
+    static last: FakeEventSource | null = null;
+
+    readyState = 1;
+    private readonly listeners = new Map<string, () => void>();
+
+    constructor() {
+      FakeEventSource.last = this;
+    }
+
+    addEventListener(type: string, listener: () => void) {
+      this.listeners.set(type, listener);
+    }
+
+    close() {
+      this.readyState = FakeEventSource.CLOSED;
+    }
+
+    emit(type: string) {
+      act(() => this.listeners.get(type)?.());
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('warns while disconnected and refreshes the panels when the connection returns', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+
+    renderDetails();
+
+    await screen.findByRole('heading', { name: 'Pokémon Y' });
+
+    const source = FakeEventSource.last!;
+
+    source.emit('connected');
+    expect(screen.queryByText('Reconectando...')).toBeNull();
+
+    const loads = vi.mocked(getRunBadges).mock.calls.length;
+
+    source.readyState = 0;
+    source.emit('error');
+    expect(screen.getByText('Reconectando...')).toBeDefined();
+
+    // La partida sigue en pantalla: es un corte, no una pérdida de acceso.
+    expect(screen.getByRole('heading', { name: 'Pokémon Y' })).toBeDefined();
+
+    source.emit('connected');
+    expect(screen.queryByText('Reconectando...')).toBeNull();
+    await waitFor(() => expect(getRunBadges).toHaveBeenCalledTimes(loads + 1));
+  });
+
+  it('shows the run as unavailable, without a connection warning, when access is lost', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.mocked(getRun)
+      .mockResolvedValueOnce(run)
+      .mockRejectedValue(new RunApiError('Not found', 404));
+
+    renderDetails();
+
+    await screen.findByRole('heading', { name: 'Pokémon Y' });
+    FakeEventSource.last!.emit('access-revoked');
+
+    expect(
+      await screen.findByRole('heading', { name: 'No encontramos esta partida' }),
+    ).toBeDefined();
+    expect(screen.queryByText(/Reconectando|Sin sincronización/)).toBeNull();
   });
 });
 

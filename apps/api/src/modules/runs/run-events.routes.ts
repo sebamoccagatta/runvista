@@ -30,6 +30,13 @@ export function createRunEventsRoutes({
   resolveActorId,
 }: RunEventsRoutesDependencies): FastifyPluginAsync {
   return async function runEventsRoutes(app) {
+    let closing = false;
+
+    app.addHook('preClose', async () => {
+      closing = true;
+      overlayEventBus.shutdown();
+    });
+
     app.get('/api/runs/:runId/events', async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       reply.header('X-Content-Type-Options', 'nosniff');
@@ -53,6 +60,17 @@ export function createRunEventsRoutes({
       }
 
       const { runId } = params.data;
+
+      // Se comprueba después de validar: el servidor pudo empezar a cerrarse mientras tanto
+      // y ese aviso ya pasó. Un stream abierto ahora no se enteraría y trabaría el cierre.
+      if (closing) {
+        reply.header('Connection', 'close');
+        reply.header('Retry-After', String(OVERLAY_STREAM_CONFIG.retryAfterSeconds));
+
+        return reply.code(503).send({
+          error: 'SERVER_SHUTTING_DOWN',
+        });
+      }
 
       if (
         overlayEventBus.getMemberSubscriberCount(runId) >=
@@ -81,27 +99,31 @@ export function createRunEventsRoutes({
         });
       }
 
-      reply.raw.once('close', releaseConnection);
-
       reply.hijack();
 
-      reply.raw.writeHead(200, {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-
-        'Cache-Control': 'no-cache, no-store, no-transform',
-
-        Connection: 'keep-alive',
-        'X-Accel-Buffering': 'no',
-        'X-Content-Type-Options': 'nosniff',
-      });
-
+      // Desde acá el stream es dueño del cupo: lo libera al cerrarse.
       const stream = createOverlayStream({
         response: reply.raw,
         runId,
         actorId,
+        onClose: releaseConnection,
       });
 
+      if (stream.isClosed()) {
+        return;
+      }
+
       try {
+        reply.raw.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+
+          'Cache-Control': 'no-cache, no-store, no-transform',
+
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+          'X-Content-Type-Options': 'nosniff',
+        });
+
         // Volvemos a validar después de suscribirnos: si le quitaron el acceso justo
         // en el medio, la conexión no queda abierta.
         const stillAllowed = await service.canView(actorId, runId);

@@ -14,6 +14,11 @@ interface OverlayStreamOptions {
    * y no de OBS: recibe los cambios de Pokémon y se cierra si le quitan el acceso.
    */
   actorId?: string;
+  /**
+   * Libera lo que se reservó para esta conexión (su cupo). Se llama una sola vez, al
+   * cerrarse el stream por el motivo que sea, incluso si el cliente ya se había ido.
+   */
+  onClose?: () => void;
 }
 
 export interface OverlayStream {
@@ -28,6 +33,7 @@ export function createOverlayStream({
   runId,
   overlayId,
   actorId,
+  onClose,
 }: OverlayStreamOptions): OverlayStream {
   const isMember = actorId !== undefined;
 
@@ -36,6 +42,10 @@ export function createOverlayStream({
   let heartbeat: ReturnType<typeof setInterval> | null = null;
 
   let unsubscribe: (() => void) | null = null;
+
+  // `response` no alcanza para enterarse de una desconexión: si su pedido quedó en cola
+  // detrás de otro en la misma conexión (pipelining), nunca recibe el evento `close`.
+  const socket = response.req?.socket;
 
   function cleanup() {
     if (closed) {
@@ -51,6 +61,10 @@ export function createOverlayStream({
 
     unsubscribe?.();
     unsubscribe = null;
+
+    socket?.removeListener('close', cleanup);
+
+    onClose?.();
   }
 
   function close() {
@@ -163,8 +177,11 @@ export function createOverlayStream({
   response.once('close', cleanup);
   response.once('finish', cleanup);
   response.once('error', destroy);
+  socket?.once('close', cleanup);
 
-  if (response.destroyed || response.writableEnded) {
+  // El cliente pudo irse antes de llegar acá, mientras se validaba su acceso. En ese caso
+  // `close` ya ocurrió y no se repite: hay que mirar el estado, no esperar el evento.
+  if (response.destroyed || response.writableEnded || socket?.destroyed) {
     cleanup();
 
     return {

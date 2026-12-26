@@ -1,5 +1,5 @@
 import { apiUrl } from '../../config/api-url';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * Cuántas veces cambió cada dato desde otra pestaña o persona. Los paneles lo usan como
@@ -8,6 +8,22 @@ import { useEffect, useRef, useState } from 'react';
 export interface RunLiveVersions {
   pokemon: number;
   badges: number;
+}
+
+/**
+ * - `idle`: sin canal todavía (falta la partida o la primera conexión está en curso), o ya no
+ *   corresponde tenerlo (se perdió el acceso, el navegador no lo soporta).
+ * - `connected`: los cambios llegan solos.
+ * - `reconnecting`: se cortó y se está reintentando.
+ * - `offline`: se agotaron los reintentos; solo vuelve con `retry`.
+ * - `signed-out`: la sesión venció. No es un problema de conexión: reintentar no sirve.
+ */
+export type RunLiveStatus = 'idle' | 'connected' | 'reconnecting' | 'offline' | 'signed-out';
+
+export interface RunLiveUpdates extends RunLiveVersions {
+  status: RunLiveStatus;
+  /** Vuelve a intentar la conexión después de agotar los intentos automáticos. */
+  retry: () => void;
 }
 
 // Backoff exponencial con jitter: 5 s, 10 s, 20 s, 40 s y después 60 s. Cubre un deploy
@@ -68,8 +84,13 @@ async function probeAccess(runId: string): Promise<ProbeResult> {
 export function useRunLiveUpdates(
   runId: string | undefined,
   onAccessLost: () => void,
-): RunLiveVersions {
+): RunLiveUpdates {
   const [versions, setVersions] = useState<RunLiveVersions>({ pokemon: 0, badges: 0 });
+  const [status, setStatus] = useState<RunLiveStatus>('idle');
+
+  // Solo hace algo cuando los intentos automáticos se agotaron (ver `giveUp`).
+  const retryRef = useRef<(() => void) | null>(null);
+  const retry = useCallback(() => retryRef.current?.(), []);
 
   const accessLostRef = useRef(onAccessLost);
 
@@ -90,7 +111,9 @@ export function useRunLiveUpdates(
     let source: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
-    let wasConnected = false;
+    // Si la primera conexión sale bien no hace falta refrescar: los paneles recién cargaron.
+    // Después de un error o de haber conectado antes, pudieron perderse avisos.
+    let refreshOnConnect = false;
 
     function bump(key: keyof RunLiveVersions) {
       setVersions((current) => ({ ...current, [key]: current[key] + 1 }));
@@ -114,15 +137,14 @@ export function useRunLiveUpdates(
 
       current.addEventListener('connected', () => {
         attempts = 0;
+        setStatus('connected');
 
-        // Mientras la conexión estuvo caída pudieron perderse avisos: al volver,
-        // se refresca todo. La primera conexión no lo necesita, los paneles ya cargaron.
-        if (wasConnected) {
+        if (refreshOnConnect) {
           bump('pokemon');
           bump('badges');
         }
 
-        wasConnected = true;
+        refreshOnConnect = true;
       });
 
       current.addEventListener('pokemon-changed', () => bump('pokemon'));
@@ -131,14 +153,22 @@ export function useRunLiveUpdates(
       current.addEventListener('access-revoked', () => {
         active = false;
         disconnect();
+        setStatus('idle');
         accessLostRef.current();
       });
 
       current.addEventListener('error', () => {
+        if (!active || source !== current) {
+          return;
+        }
+
+        refreshOnConnect = true;
+        setStatus('reconnecting');
+
         // Mientras el navegador sigue reintentando por su cuenta no hay nada que hacer.
         // Si cerró la conexión (una respuesta HTTP de error: 401, 404, 429, 502 de un
         // deploy...), averiguamos si es definitivo antes de reintentar.
-        if (current.readyState !== EventSource.CLOSED || source !== current) {
+        if (current.readyState !== EventSource.CLOSED) {
           return;
         }
 
@@ -147,11 +177,24 @@ export function useRunLiveUpdates(
       });
     }
 
+    function giveUp() {
+      setStatus('offline');
+
+      retryRef.current = () => {
+        retryRef.current = null;
+        attempts = 0;
+        setStatus('reconnecting');
+        connect();
+      };
+    }
+
     async function handleClosed() {
-      if (!active || attempts >= MAX_RECONNECT_ATTEMPTS || !runId) {
+      if (!active || !runId) {
         return;
       }
 
+      // También se consulta después del último intento: quedarse sin acceso no debe
+      // mostrarse como un problema de conexión.
       const result = await probeAccess(runId);
 
       if (!active) {
@@ -159,14 +202,21 @@ export function useRunLiveUpdates(
       }
 
       if (result === 'unauthenticated') {
-        // Sesión vencida: reintentar no sirve. La próxima acción pedirá iniciar sesión.
+        // Sesión vencida: reintentar no sirve, hay que volver a iniciar sesión.
         active = false;
+        setStatus('signed-out');
         return;
       }
 
       if (result === 'access-lost') {
         active = false;
+        setStatus('idle');
         accessLostRef.current();
+        return;
+      }
+
+      if (attempts >= MAX_RECONNECT_ATTEMPTS) {
+        giveUp();
         return;
       }
 
@@ -182,6 +232,8 @@ export function useRunLiveUpdates(
 
     return () => {
       active = false;
+      retryRef.current = null;
+      setStatus('idle');
 
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
@@ -191,5 +243,5 @@ export function useRunLiveUpdates(
     };
   }, [runId]);
 
-  return versions;
+  return { ...versions, status, retry };
 }
