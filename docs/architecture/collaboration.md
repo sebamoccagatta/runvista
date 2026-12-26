@@ -75,14 +75,41 @@ Cuando alguien cambia algo, las demás personas que tienen la misma partida abie
 - **Eventos:** `connected`, `pokemon-changed` (alta, edición o movimiento), `badges-changed` (medallas o juego), y `access-revoked` (le quitaron el acceso o se borró la partida). Los eventos no llevan datos: la página vuelve a pedir lo que necesita con su propia sesión.
 - **Mismo bus que OBS, cupos aparte:** `OverlayEventBus` tiene un registro propio para miembros. Los límites son 30 conexiones por partida y 500 en total (`maxMemberConnectionsPerRun`, `maxMemberConnectionsTotal`), y no restan lugar a los overlays. OBS no recibe `pokemon-changed`: se entera por `team-published`.
 - **Quitar a un colaborador** emite `member-removed`: se cierra solo la conexión de esa persona.
-- **Cliente:** `useRunLiveUpdates` mantiene el canal abierto mientras la partida está cargada. Entrega contadores que los paneles usan como `refreshKey` para volver a pedir sus datos en silencio. Si el canal se cae y vuelve, refresca todo por si se perdió algún aviso. Si el servidor lo cierra con un error, reintenta tres veces cada 10 s y deja de insistir.
-- **Si falla un refresco de fondo**, el panel conserva lo que ya mostraba.
+- **Salir de la partida** (`POST /leave`) emite el mismo `member-removed`, solo si la salida tuvo éxito: se cierran todas las conexiones en vivo que esa persona tenía en esa partida (todas sus pestañas) con `access-revoked`. Las demás personas siguen conectadas. Si la salida falla, no se cierra nada.
+- **Cliente:** `useRunLiveUpdates` mantiene el canal abierto mientras la partida está cargada. Entrega contadores que los paneles usan como `refreshKey` para volver a pedir sus datos en silencio. Después de un corte, al recibir `connected` refresca Pokémon y medallas por si se perdió algún aviso.
+- **Si falla un refresco de fondo**, el panel conserva lo que ya mostraba. No se avisa ni se reintenta hasta el siguiente evento o reconexión.
+
+### Reconexión
+
+Hay dos mecanismos distintos:
+
+1. **Reconexión nativa de `EventSource`.** Ante un corte en el que el navegador no cierra el objeto (`readyState` queda en `CONNECTING`), reintenta solo. El servidor le sugiere esperar 10 s (`retry`), una vez que la conexión llegó a confirmarse. El hook solo muestra "Reconectando...": no los programa ni los cuenta, y no tienen límite propio.
+2. **Reconexión controlada por el hook.** Si el navegador cierra el canal (`CLOSED`, por ejemplo ante una respuesta HTTP de error), el hook consulta `GET /api/runs/:runId` con la sesión antes de decidir:
+   - `401`: la sesión venció. No reintenta.
+   - `403` o `404`: se perdió el acceso o se borró la partida. No reintenta y la página vuelve a pedir la partida.
+   - Cualquier otra respuesta, o un error de red: reintenta, hasta 8 veces (`MAX_RECONNECT_ATTEMPTS`).
+
+Las esperas de los ocho intentos son 5, 10, 20, 40, 60, 60, 60 y 60 segundos, cada una con una variación aleatoria de ±20 %. El contador vuelve a cero al recibir `connected`. Si el octavo intento también falla y la consulta no indica `401`, `403` ni `404`, se detiene.
+
+### Estados visibles
+
+`RunLiveStatusNotice` muestra un aviso fijo al pie de la página de la partida:
+
+| Estado         | Cuándo                                    | Qué se ve                                                          |
+| -------------- | ----------------------------------------- | ------------------------------------------------------------------ |
+| `idle`         | Primera conexión en curso, o no hay canal | Nada                                                               |
+| `connected`    | El canal está confirmado                  | Nada visible; los lectores de pantalla reciben que está activa     |
+| `reconnecting` | Hubo un error y se está reintentando      | "Reconectando..."                                                  |
+| `offline`      | Se agotaron los ocho intentos             | "Sin sincronización", aviso de datos viejos y botón **Reintentar** |
+| `signed-out`   | La consulta respondió `401`               | "Tu sesión venció" y enlace para iniciar con Twitch                |
+
+**Reintentar** abre una conexión en el momento. Si falla, empieza otra ronda completa de ocho intentos.
 
 Como el resto de los eventos, se coordina en memoria de una única instancia de API (ver la limitación de [overlays](overlays.md)).
 
 ## Pruebas
 
-- Unitarias: `run-access.test.ts`, `invitation-token.test.ts`, `run-collaborator.routes.test.ts` y las del frontend (`CollaboratorsPanel`, `AcceptInvitationPage`, `RunCard.role`, `DashboardPage.invitation`, `RunDetailsPage`).
+- Unitarias y con conexiones SSE reales: `run-access.test.ts`, `invitation-token.test.ts`, `run-collaborator.routes.test.ts`, `leave-live-channel.sse.test.ts`, `stream-lifecycle.sse.test.ts` y las del frontend (`use-run-live-updates`, `RunLiveStatusNotice`, `CollaboratorsPanel`, `AcceptInvitationPage`, `RunCard.role`, `DashboardPage.invitation`, `RunDetailsPage`).
 - Integración con PostgreSQL: `apps/api/tests/run-collaborators-access.ts` y `apps/api/tests/run-invitations.ts`. Se ejecutan con `pnpm exec tsx tests/<archivo>` desde `apps/api`.
 
 ## Limitaciones conocidas
