@@ -257,6 +257,14 @@ Actualizado el 2026-12-02:
   - `effect <=3.22.0` (HIGH, ReDoS en `Schema.TemplateLiteral`), vía `prisma → @prisma/config`: se usa al cargar la configuración local de la CLI, sin entrada externa.
 - **Corrección:** actualizar `vitest` a `>=4.1.12` en una rama aparte; actualizar Prisma cuando dependa de `effect >=3.22.1`. Habilitar Dependabot alerts y security updates (hoy deshabilitados).
 
+**Seguimiento del 2026-12-26 (H-03).** El texto anterior conserva el resultado original de esta auditoría. Una auditoría posterior encontró 11 avisos; con estos cambios quedan 2, sin críticos.
+
+- **Resueltos:** los de `vitest` y `@vitest/mocker`, con Vitest 4.1.12, y los de `tinypool`, que Vitest 4 ya no usa.
+- **También actualizados:** `cross-spawn` a 7.1.2 (3 avisos) y `minimatch` a 11.0.10 (1 aviso), posteriores a esta auditoría.
+- **Abiertos y aceptados temporalmente:** `effect` 3.20.0 (GHSA-7589-6fvf-x4pw) y `mysql2` 3.24.4 (GHSA-f763-mv98-7rv9), los dos HIGH. Prisma 7.10.1 fija esas versiones y la API compilada no los carga.
+- **Reevaluación:** las condiciones están en [H-03 del registro de deuda técnica](docs/product/technical-debt.md#h-03-avisos-de-seguridad-en-dependencias).
+- **Pendiente:** habilitar Dependabot alerts y security updates no formó parte de este cambio.
+
 ### RV-SEC-10 — Cadena de suministro de CI mejorable
 
 - **Severidad:** INFO
