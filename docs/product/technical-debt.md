@@ -2,7 +2,7 @@
 
 Última actualización: 2026-12-26.
 
-Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolverlos. Ninguno de los que figuran acá está corregido.
+Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolverlos. Ninguno de los que figuran acá está corregido por completo.
 
 - **Parte 1, deuda pospuesta:** observaciones de las revisiones de confiabilidad y límites aceptados. No bloquean la integración.
 - **Parte 2, hallazgos de estabilización:** hallazgos abiertos de la [auditoría](current-state-audit.md).
@@ -28,7 +28,7 @@ Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolve
 | P-1  | Publicaciones pendientes perdidas al reiniciar    | Baja (propuesta) | Límite conocido del diseño    | Media     |
 | P-2  | Se agota el período de recuperación               | Baja (propuesta) | Límite conocido del diseño    | Media     |
 | H-02 | Iframe promocional de Netlify en OBS              | Media            | Presente en el DOM; no se vio | Media     |
-| H-03 | Avisos de seguridad en dependencias               | Media            | Confirmado, sin explotación   | Alta      |
+| H-03 | Avisos de `effect` y `mysql2` por Prisma          | Media            | Abordado; 2 avisos aceptados  | Baja      |
 | H-04 | Integraciones y migraciones fuera de CI           | Media            | Confirmado                    | Alta      |
 | H-08 | Cuotas superables por concurrencia                | Baja             | Reproducido                   | Baja      |
 | H-09 | Listado limitado a 50 partidas                    | Baja             | Reproducido                   | Baja      |
@@ -148,13 +148,19 @@ El detalle y la evidencia original están en la sección 11 de la [auditoría](c
 
 ### H-03. Avisos de seguridad en dependencias
 
-- **Descripción:** hay avisos en dependencias de producción (`effect`, `cross-spawn` y `mysql2`, por las herramientas de Prisma) y de desarrollo.
-- **Evidencia:** consulta de avisos hecha en la auditoría.
-- **Confirmación:** los avisos existen; no se demostró una vía de explotación en la API.
-- **Impacto:** exposición potencial, sin caso conocido.
-- **Severidad:** media. **Prioridad propuesta:** alta.
-- **Resolver cuando:** se actualice Prisma o Vitest, o se publique una vía de explotación aplicable.
-- **Referencias:** [auditoría](current-state-audit.md).
+- **Descripción:** abordado para los riesgos relevantes identificados en la rama `fix/dependency-security`, pendiente de integración. De 11 avisos **siguen abiertos 2**, los dos altos y sin críticos.
+- **Confirmación:** los avisos existen. Ninguno tiene una vía de explotación demostrada en Runvista, y la API compilada no carga estos paquetes.
+- **Severidad:** media en la auditoría; los que quedan tienen impacto real bajo. **Prioridad propuesta:** baja.
+- **Referencias:** [auditoría, tercer bloque](current-state-audit.md), [RV-SEC-09](../../SECURITY_AUDIT.md).
+
+**Riesgos aceptados temporalmente**
+
+| Paquete y aviso                      | Por qué se acepta                                                                                                          | Reconsiderar si                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `effect` 3.20.0, GHSA-7589-6fvf-x4pw | Prisma 7.10.1, la última 7.x estable, fija esa versión. Su configuración no usa `TemplateLiteral` ni recibe datos externos | Prisma publica una 7.x corregida, se migra a Prisma 8 o se usa `effect` en la API |
+| `mysql2` 3.24.4, GHSA-f763-mv98-7rv9 | Prisma 7.10.1 fija esa versión. Solo se usa para conectarse a MySQL                                                        | Se usa MySQL, Prisma publica una 7.x corregida o se migra a Prisma 8              |
+
+También hay que reconsiderarlos si aparece una vía de explotación aplicable. No se fuerzan con overrides ni se cambia Prisma solo para eliminar estos avisos.
 
 ### H-04. Integraciones y migraciones fuera de CI
 

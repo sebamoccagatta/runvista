@@ -588,3 +588,48 @@ Nota agregada el 2026-12-26. El primer bloque (H-01, H-05 y H-11) ya está integ
 **H-02 sigue abierto.** En una comprobación visual en OBS Studio no se vio el iframe de Netlify, pero continúa en el DOM.
 
 **Validación pendiente en producción:** la recuperación de publicaciones contra Neon, el cierre ordenado de la API durante un despliegue y el overlay en OBS Studio con estos cambios.
+
+### Tercer bloque: dependencias (H-03)
+
+Nota agregada el 2026-12-26. El segundo bloque ya está integrado en `main` (`c457ac7`). Este se desarrolla en la rama `fix/dependency-security`, **pendiente de integración**.
+
+**Estado: abordado para los riesgos relevantes identificados.** Siguen abiertos dos avisos, `effect` y `mysql2`, aceptados temporalmente.
+
+| `pnpm audit`      | Críticos | Altos | Moderados | Bajos | Total |
+| ----------------- | -------- | ----- | --------- | ----- | ----- |
+| Completo, antes   | 3        | 4     | 3         | 1     | 11    |
+| Completo, después | 0        | 2     | 0         | 0     | 2     |
+| `--prod`, antes   | 1        | 4     | 0         | 0     | 5     |
+| `--prod`, después | 0        | 2     | 0         | 0     | 2     |
+
+| Paquete                          | Avisos                                                        | Severidad publicada | Clasificación en Runvista                                                 | Resultado                     |
+| -------------------------------- | ------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------- | ----------------------------- |
+| `cross-spawn` 7.0.6              | GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f | 1 crítica, 2 altas  | Potencial mitigado: solo afecta a Windows y no recibe datos externos      | Corregido con 7.1.2           |
+| `minimatch` 11.0.9               | GHSA-3924-r96c-gp9w                                           | Baja                | No aplicable: los patrones salen de la configuración de ESLint            | Corregido con 11.0.10         |
+| `tinypool` 1.1.1                 | GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr                      | 2 críticas          | Potencial mitigado: exige contaminar antes el proceso principal de Vitest | Eliminado: Vitest 4 no lo usa |
+| `vitest`, `@vitest/mocker` 3.2.7 | GHSA-82fw-gwwq-j7x9 (dos entradas), GHSA-qxg6-89mg-rqv8       | 3 moderadas         | No aplicable: no se usan el modo navegador ni los plugins afectados       | Corregido con 4.1.12          |
+| `effect` 3.20.0                  | GHSA-7589-6fvf-x4pw                                           | Alta                | No aplicable: `@prisma/config` no usa `TemplateLiteral`                   | **Abierto**, aceptado         |
+| `mysql2` 3.24.4                  | GHSA-f763-mv98-7rv9                                           | Alta                | No aplicable: Runvista solo usa PostgreSQL                                | **Abierto**, aceptado         |
+
+**Cambios.**
+
+- `cross-spawn` y `minimatch` cambian solo en `pnpm-lock.yaml`, dentro de los rangos ya declarados. No hay overrides.
+- Vitest sube a 4.1.12, una versión mayor autorizada. Ahora comparte Vite 8 con la web, así que desaparecen Vite 7 y Rollup.
+- `mockReset: true` en `vitest.config.ts`. Desde Vitest 4, `restoreMocks` ya no restablece los `vi.fn()` y su implementación pasaba de un test al siguiente sin que la suite fallara.
+- Los tests de la web tienen su propio `tsconfig.test.json` con los tipos de Node, que antes llegaban a través de Vitest 3. El código del navegador ya no los ve.
+- `@types/node` de la web pasa de 24 a 22, la versión de Node del proyecto.
+
+**Evidencia sobre producción.** Se registraron los módulos que carga la API compilada: ninguno es `effect`, `mysql2`, `cross-spawn` ni la CLI de Prisma. Figuran en el árbol de producción porque `prisma` es dependencia peer de `@prisma/client`.
+
+**Precisión sobre la auditoría.** `cross-spawn` llegaba por dos caminos: las herramientas de Prisma y ESLint.
+
+**Validación.**
+
+- Las mismas 1332 pruebas en 143 archivos que con Vitest 3, comparadas por nombre, sin omitidas. También pasan lint y build.
+- 10 rondas de las pruebas de SSE, concurrencia, temporizadores y recuperación.
+- 9 integraciones contra un PostgreSQL descartable y el flujo de CI en un clon limpio, en Windows.
+- 7 de 8 corridas en orden aleatorio completas. En la otra, Windows no pudo crear un proceso (`spawn UNKNOWN`), un archivo no corrió y Vitest terminó con error. No se repitió en tres corridas con la misma semilla.
+
+`format:check` sigue fallando en el árbol de Windows por H-13.
+
+Las condiciones para reconsiderar los avisos abiertos están en el [registro de deuda técnica](technical-debt.md).
