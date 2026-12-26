@@ -11,8 +11,6 @@ import {
 
 import { overlayEventBus } from '../run-overlays/overlay-events.js';
 
-import type { TeamAutoPublisher } from './team-auto-publisher.js';
-
 import {
   InvalidPokemonVarietyError,
   TeamSlotOccupiedError,
@@ -25,10 +23,11 @@ export interface RunPokemonRoutesDependencies {
   service: PokemonOperations;
   resolveActorId: (request: FastifyRequest) => string | null | Promise<string | null>;
   /**
-   * Se llama después de cada cambio que puede alterar el equipo. Publica en OBS solo
-   * si lo visible cambió. Sin esta dependencia, el equipo no se publica solo.
+   * Se llama después de guardar un cambio autorizado que puede alterar el equipo. Publica en
+   * OBS solo si lo visible cambió, sin volver a mirar los permisos de quien lo hizo: nunca
+   * debe llamarse por un pedido rechazado. Sin esta dependencia, el equipo no se publica solo.
    */
-  onTeamMayHaveChanged?: TeamAutoPublisher;
+  onTeamMayHaveChanged?: (runId: string) => Promise<void>;
 }
 
 export function createRunPokemonRoutes({
@@ -44,7 +43,7 @@ export function createRunPokemonRoutes({
       }
 
       try {
-        await onTeamMayHaveChanged(request.actorId!, runId);
+        await onTeamMayHaveChanged(runId);
       } catch (error) {
         request.log.error({ err: error }, 'Automatic team publication failed');
       }

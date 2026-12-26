@@ -321,32 +321,44 @@ describe('PublicObsOverlayPage', () => {
     expect(screen.getByText('Pikachu')).toBeTruthy();
   });
 
-  it('rejects a snapshot with an unknown Poke Ball key', async () => {
-    fetchMock.mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          layout: createDefaultOverlayLayout(),
-          badges: [],
-          pokemon: [
-            {
-              speciesId: 25,
-              pokemonId: null,
-              nickname: 'Pikachu',
-              level: 20,
-              isShiny: false,
-              pokeBall: 'pokeball-falsa',
-              teamSlot: 1,
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+  function snapshotWith(overrides: Record<string, unknown>): Response {
+    return new Response(
+      JSON.stringify({
+        layout: createDefaultOverlayLayout(),
+        badges: [],
+        pokemon: [
+          {
+            speciesId: 25,
+            pokemonId: null,
+            nickname: 'Pikachu',
+            level: 20,
+            isShiny: false,
+            teamSlot: 1,
+            ...overrides,
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
+  }
+
+  it.each(['pokeBall', 'heldItem'])('shows the team with an unknown %s key', async (field) => {
+    fetchMock.mockResolvedValue(snapshotWith({ [field]: 'retired-key' }));
+
+    await mount();
+
+    expect(screen.getByText('Pikachu')).toBeTruthy();
+  });
+
+  it.each([
+    ['pokeBall', '<img src=x>'],
+    ['heldItem', 7],
+  ])('rejects a %s that does not look like a key', async (field, value) => {
+    fetchMock.mockResolvedValue(snapshotWith({ [field]: value }));
 
     await mount();
 
     expect(screen.queryByText('Pikachu')).toBeNull();
-    expect(document.querySelector('img[src*="pokeball-falsa"]')).toBeNull();
   });
 
   it('cancels a pending refresh retry on unmount', async () => {

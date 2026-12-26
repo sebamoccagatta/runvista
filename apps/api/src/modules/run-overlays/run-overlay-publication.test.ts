@@ -151,6 +151,27 @@ describe('Public OBS overlay publication', () => {
     });
   });
 
+  it('keeps the whole team when a published key left the catalog', async () => {
+    const { service } = createService({
+      layout: createDefaultOverlayLayout(),
+      run: {
+        publishedTeam: {
+          team: [
+            { ...publishedPokemon, pokeBall: 'retired-ball', heldItem: 'leftovers' },
+            { ...publishedPokemon, teamSlot: 2, pokeBall: 'ultra-ball', heldItem: 'retired-item' },
+          ],
+        },
+      },
+    });
+
+    const result = await service.getPublicOverlay(token);
+
+    expect(result?.pokemon).toEqual([
+      { ...publishedPokemon, pokeBall: null, heldItem: 'leftovers' },
+      { ...publishedPokemon, teamSlot: 2, pokeBall: 'ultra-ball', heldItem: null },
+    ]);
+  });
+
   it('rejects invalid persisted publication data', async () => {
     const { service } = createService({
       layout: createDefaultOverlayLayout(),

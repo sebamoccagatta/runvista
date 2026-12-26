@@ -145,7 +145,7 @@ async function run() {
   });
 
   await check('The collaborator can publish the team to OBS', async () => {
-    const result = await publication.publishIfChanged(collaboratorId, run.id);
+    const result = await publication.publish(collaboratorId, run.id);
 
     assert.ok(result.found);
   });

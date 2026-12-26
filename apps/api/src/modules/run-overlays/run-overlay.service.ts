@@ -13,7 +13,7 @@ import {
 
 import { generateOverlayToken, hashOverlayToken, isValidOverlayToken } from './overlay-token.js';
 
-import { publishedTeamSchema } from '../run-pokemon/run-pokemon-publication.schemas.js';
+import { storedTeamSchema } from '../run-pokemon/run-pokemon-publication.schemas.js';
 
 import { buildPublicBadges } from './public-badges.js';
 
@@ -264,7 +264,7 @@ export class RunOverlayService {
     }
 
     const rawTeam = overlay.run.publishedTeam?.team ?? [];
-    const parsedTeam = publishedTeamSchema.safeParse(rawTeam);
+    const parsedTeam = storedTeamSchema.safeParse(rawTeam);
 
     if (!parsedTeam.success) {
       return null;

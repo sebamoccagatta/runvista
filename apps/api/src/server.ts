@@ -22,6 +22,7 @@ import { RunCollaboratorService } from './modules/run-collaborators/run-collabor
 import { RunPokemonService } from './modules/run-pokemon/run-pokemon.service.js';
 import { RunPokemonPublicationService } from './modules/run-pokemon/run-pokemon-publication.service.js';
 import { createTeamAutoPublisher } from './modules/run-pokemon/team-auto-publisher.js';
+import { TeamSynchronizer } from './modules/run-pokemon/team-synchronizer.js';
 import { overlayEventBus } from './modules/run-overlays/overlay-events.js';
 import { RunOverlayService } from './modules/run-overlays/run-overlay.service.js';
 
@@ -98,6 +99,19 @@ async function resolveActorId(request: FastifyRequest): Promise<string | null> {
 
 const trustedProxies = resolveTrustProxy(process.env);
 
+// El equipo se publica en OBS solo, cuando cambia lo que se ve. El sincronizador no comprueba
+// permisos: queda dentro del publicador y no se entrega a ninguna ruta.
+const teamPublisher = createTeamAutoPublisher({
+  synchronizer: new TeamSynchronizer(prisma),
+  notify: (runId, version) => overlayEventBus.publishTeam(runId, version),
+  // `app` se crea más abajo; el publicador solo registra cuando ya hay pedidos.
+  logger: {
+    info: (details, message) => app.log.info(details, message),
+    warn: (details, message) => app.log.warn(details, message),
+    error: (details, message) => app.log.error(details, message),
+  },
+});
+
 const app = buildApp({
   allowedOrigins,
 
@@ -144,11 +158,7 @@ const app = buildApp({
   runPokemon: {
     service: runPokemon,
     resolveActorId,
-    // El equipo se publica en OBS solo, cuando cambia lo que se ve.
-    onTeamMayHaveChanged: createTeamAutoPublisher({
-      service: pokemonPublication,
-      notify: (runId, version) => overlayEventBus.publishTeam(runId, version),
-    }),
+    onTeamMayHaveChanged: teamPublisher,
   },
 
   pokemonPublication: {
@@ -168,6 +178,8 @@ const app = buildApp({
 });
 
 app.addHook('onClose', async () => {
+  // Los reintentos usan la base: terminan antes de desconectarla.
+  await teamPublisher.close();
   await prisma.$disconnect();
 });
 
