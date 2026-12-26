@@ -352,6 +352,19 @@ describe('RunDetailsPage live connection', () => {
     }
   }
 
+  // El canal se abre en un efecto, que React puede correr después de mostrar la partida: ver
+  // el título en pantalla no garantiza que la conexión exista.
+  async function openedSource(): Promise<FakeEventSource> {
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull());
+
+    return FakeEventSource.last!;
+  }
+
+  beforeEach(() => {
+    // Sin esto, un test podría emitir sobre la conexión ya cerrada del anterior.
+    FakeEventSource.last = null;
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -363,7 +376,7 @@ describe('RunDetailsPage live connection', () => {
 
     await screen.findByRole('heading', { name: 'Pokémon Y' });
 
-    const source = FakeEventSource.last!;
+    const source = await openedSource();
 
     source.emit('connected');
     expect(screen.queryByText('Reconectando...')).toBeNull();
@@ -391,7 +404,7 @@ describe('RunDetailsPage live connection', () => {
     renderDetails();
 
     await screen.findByRole('heading', { name: 'Pokémon Y' });
-    FakeEventSource.last!.emit('access-revoked');
+    (await openedSource()).emit('access-revoked');
 
     expect(
       await screen.findByRole('heading', { name: 'No encontramos esta partida' }),
