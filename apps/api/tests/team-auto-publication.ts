@@ -8,6 +8,7 @@ import { createPrismaClient } from '../src/db/prisma.js';
 import { RunPokemonService } from '../src/modules/run-pokemon/run-pokemon.service.js';
 import { RunPokemonPublicationService } from '../src/modules/run-pokemon/run-pokemon-publication.service.js';
 import { createTeamAutoPublisher } from '../src/modules/run-pokemon/team-auto-publisher.js';
+import { TeamSynchronizer } from '../src/modules/run-pokemon/team-synchronizer.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -27,6 +28,7 @@ if (
 const prisma = createPrismaClient(databaseUrl);
 const pokemonService = new RunPokemonService(prisma);
 const publication = new RunPokemonPublicationService(prisma);
+const synchronizer = new TeamSynchronizer(prisma);
 
 const ownerId = randomUUID();
 const strangerId = randomUUID();
@@ -58,14 +60,14 @@ async function run() {
   });
 
   await check('Publishes nothing for an empty team that was never published', async () => {
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
-    assert.deepEqual(result, { found: true, changed: false });
+    assert.deepEqual(result, { found: true, changed: false, version: null });
     assert.equal(await stored(), null);
   });
 
   await check('Rejects a user who does not own the run', async () => {
-    const result = await publication.publishIfChanged(strangerId, runId);
+    const result = await publication.publish(strangerId, runId);
 
     assert.deepEqual(result, { found: false });
   });
@@ -85,7 +87,7 @@ async function run() {
   const charizardId = charizard.pokemon.id;
 
   await check('Publishes the first team and starts at version 1', async () => {
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
     assert.ok(result.found && result.changed);
     assert.equal(result.publication.version, 1);
@@ -94,16 +96,16 @@ async function run() {
   });
 
   await check('Does not publish again when nothing visible changed', async () => {
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
-    assert.deepEqual(result, { found: true, changed: false });
+    assert.ok(result.found && !result.changed);
     assert.equal((await stored())?.version, 1);
   });
 
   await check('Publishes when a level changes', async () => {
     await pokemonService.update(ownerId, runId, charizardId, { level: 51 });
 
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
     assert.ok(result.found && result.changed);
     assert.equal(result.publication.version, 2);
@@ -123,24 +125,24 @@ async function run() {
 
     await pokemonService.update(ownerId, runId, boxed.pokemon.id, { level: 46, nickname: 'Rana' });
 
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
-    assert.deepEqual(result, { found: true, changed: false });
+    assert.ok(result.found && !result.changed);
     assert.equal((await stored())?.version, 2);
   });
 
   await check('Publishes when a Pokémon leaves the team, and then stays quiet', async () => {
     await pokemonService.move(ownerId, runId, charizardId, { status: 'BOX' });
 
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
     assert.ok(result.found && result.changed);
     assert.equal(result.publication.version, 3);
     assert.deepEqual(result.publication.pokemon, []);
 
-    const again = await publication.publishIfChanged(ownerId, runId);
+    const again = await synchronizer.synchronize(runId);
 
-    assert.deepEqual(again, { found: true, changed: false });
+    assert.ok(again.found && !again.changed);
   });
 
   await check('Publishes an empty team after it had Pokémon', async () => {
@@ -150,7 +152,7 @@ async function run() {
   await check('Publishes when a Pokémon comes back to a different slot', async () => {
     await pokemonService.move(ownerId, runId, charizardId, { status: 'TEAM', teamSlot: 2 });
 
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
     assert.ok(result.found && result.changed);
     assert.equal(result.publication.version, 4);
@@ -172,15 +174,15 @@ async function run() {
     await pokemonService.update(ownerId, runId, charizardId, { pokeBall: null });
     await prisma.runPublishedTeam.update({ where: { runId }, data: { team: legacy as never } });
 
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
-    assert.deepEqual(result, { found: true, changed: false });
+    assert.ok(result.found && !result.changed);
   });
 
   await check('Republishes when the stored snapshot is unreadable', async () => {
     await prisma.runPublishedTeam.update({ where: { runId }, data: { team: 'corrupt' as never } });
 
-    const result = await publication.publishIfChanged(ownerId, runId);
+    const result = await synchronizer.synchronize(runId);
 
     assert.ok(result.found && result.changed);
   });
@@ -190,16 +192,19 @@ async function run() {
     const notifications: number[] = [];
 
     const publishTeam = createTeamAutoPublisher({
-      service: publication,
+      synchronizer,
       notify: (_runId, version) => notifications.push(version),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
     });
 
     await pokemonService.update(ownerId, runId, charizardId, { level: 60 });
 
-    await Promise.all([publishTeam(ownerId, runId), publishTeam(ownerId, runId)]);
+    await Promise.all([publishTeam(runId), publishTeam(runId)]);
 
     assert.equal((await stored())?.version, before + 1);
     assert.deepEqual(notifications, [before + 1]);
+
+    await publishTeam.close();
   });
 
   await check('Deletes the snapshot together with the run', async () => {

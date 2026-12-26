@@ -60,7 +60,7 @@ describe('automatic team publication from the Pokémon routes', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    expect(onTeamMayHaveChanged).toHaveBeenCalledWith(actorId, runId);
+    expect(onTeamMayHaveChanged).toHaveBeenCalledExactlyOnceWith(runId);
   });
 
   it('publishes after a Pokémon is edited', async () => {
@@ -74,7 +74,7 @@ describe('automatic team publication from the Pokémon routes', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(onTeamMayHaveChanged).toHaveBeenCalledWith(actorId, runId);
+    expect(onTeamMayHaveChanged).toHaveBeenCalledExactlyOnceWith(runId);
   });
 
   it('publishes after a Pokémon is moved', async () => {
@@ -88,7 +88,7 @@ describe('automatic team publication from the Pokémon routes', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(onTeamMayHaveChanged).toHaveBeenCalledWith(actorId, runId);
+    expect(onTeamMayHaveChanged).toHaveBeenCalledExactlyOnceWith(runId);
   });
 
   it('does not publish when the request is rejected', async () => {
@@ -120,6 +120,31 @@ describe('automatic team publication from the Pokémon routes', () => {
     });
 
     expect(response.statusCode).toBe(404);
+    expect(onTeamMayHaveChanged).not.toHaveBeenCalled();
+  });
+
+  // El servicio responde lo mismo si la partida no existe o si la persona no tiene permiso.
+  it.each([
+    ['POST', '', { speciesId: 658, status: 'TEAM', teamSlot: 1 }],
+    ['PATCH', `/${pokemonId}`, { level: 43 }],
+    ['PATCH', `/${pokemonId}/move`, { status: 'BOX' }],
+  ] as const)('does not publish when %s %s is not authorized', async (method, path, payload) => {
+    const denied = vi.fn().mockResolvedValue({ found: false });
+    const { app, onTeamMayHaveChanged } = createTestApp({
+      create: denied,
+      update: denied,
+      move: denied,
+    });
+
+    const response = await app.inject({
+      method,
+      url: `/api/runs/${runId}/pokemon${path}`,
+      headers: { origin },
+      payload,
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(denied).toHaveBeenCalledOnce();
     expect(onTeamMayHaveChanged).not.toHaveBeenCalled();
   });
 

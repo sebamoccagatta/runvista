@@ -2,17 +2,20 @@ import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 
 import { requireRunAction } from '../runs/run-access.js';
 
-import { isSameTeam } from './published-team.js';
-import { publishedTeamSchema, type PublishedPokemon } from './run-pokemon-publication.schemas.js';
+import {
+  publishedTeamSchema,
+  storedTeamSchema,
+  type PublishedPokemon,
+} from './run-pokemon-publication.schemas.js';
 
 type Transaction = Prisma.TransactionClient;
 
-const TRANSACTION_OPTIONS = {
+export const TRANSACTION_OPTIONS = {
   isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
 };
 
 /** Pokémon del equipo tal como se publican, ordenados por espacio y ya validados. */
-async function loadTeam(tx: Transaction, runId: string): Promise<PublishedPokemon[]> {
+export async function loadTeam(tx: Transaction, runId: string): Promise<PublishedPokemon[]> {
   const pokemon = await tx.runPokemon.findMany({
     where: {
       runId,
@@ -48,10 +51,12 @@ async function loadTeam(tx: Transaction, runId: string): Promise<PublishedPokemo
     };
   });
 
-  return publishedTeamSchema.parse(team);
+  // Un Pokémon puede conservar una clave que ya no está en el catálogo. No se dibuja y no
+  // debe impedir publicar el resto; su fila no se modifica.
+  return publishedTeamSchema.parse(storedTeamSchema.parse(team));
 }
 
-async function writeSnapshot(tx: Transaction, runId: string, team: PublishedPokemon[]) {
+export async function writeSnapshot(tx: Transaction, runId: string, team: PublishedPokemon[]) {
   const publishedAt = new Date();
 
   const publication = await tx.runPublishedTeam.upsert({
@@ -101,7 +106,7 @@ export class RunPokemonPublicationService {
     };
   }
 
-  /** Publica el equipo actual, haya cambiado o no. */
+  /** Publica el equipo actual a pedido de una persona, haya cambiado o no. */
   async publish(actorId: string, runId: string) {
     return this.prisma.$transaction(async (tx) => {
       const role = await requireRunAction(tx, actorId, runId, 'publishTeam');
@@ -114,46 +119,6 @@ export class RunPokemonPublicationService {
 
       return {
         found: true as const,
-        publication: await writeSnapshot(tx, runId, team),
-      };
-    }, TRANSACTION_OPTIONS);
-  }
-
-  /**
-   * Publica el equipo solo si lo que se ve en OBS cambió respecto del último
-   * snapshot. Sin publicación previa y con el equipo vacío tampoco hay nada que mostrar.
-   */
-  async publishIfChanged(actorId: string, runId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const role = await requireRunAction(tx, actorId, runId, 'publishTeam');
-
-      if (!role) {
-        return { found: false as const };
-      }
-
-      const stored = await tx.runPublishedTeam.findUnique({
-        where: { runId },
-        select: { team: true },
-      });
-
-      const team = await loadTeam(tx, runId);
-
-      if (!stored && team.length === 0) {
-        return { found: true as const, changed: false as const };
-      }
-
-      if (stored) {
-        const previous = publishedTeamSchema.safeParse(stored.team);
-
-        // Un snapshot ilegible se vuelve a publicar en lugar de dejar OBS con datos rotos.
-        if (previous.success && isSameTeam(previous.data, team)) {
-          return { found: true as const, changed: false as const };
-        }
-      }
-
-      return {
-        found: true as const,
-        changed: true as const,
         publication: await writeSnapshot(tx, runId, team),
       };
     }, TRANSACTION_OPTIONS);

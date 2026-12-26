@@ -23,19 +23,52 @@ export const publishedPokemonSchema = z.strictObject({
   teamSlot: z.number().int().min(1).max(6),
 });
 
+function requireUniqueSlots(team: { teamSlot: number }[], context: z.RefinementCtx) {
+  const slots = new Set(team.map((pokemon) => pokemon.teamSlot));
+
+  if (slots.size !== team.length) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Published team contains duplicate slots',
+    });
+  }
+}
+
+/** Lo que se puede publicar: solo claves del catálogo actual. */
 export const publishedTeamSchema = z
   .array(publishedPokemonSchema)
   .max(6)
-  .superRefine((team, context) => {
-    const slots = new Set(team.map((pokemon) => pokemon.teamSlot));
+  .superRefine(requireUniqueSlots);
 
-    if (slots.size !== team.length) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Published team contains duplicate slots',
-      });
-    }
-  });
+// Forma de cualquier clave de objeto o ball, esté o no en el catálogo actual.
+const CATALOG_KEY = /^[a-z0-9-]{1,40}$/;
+
+/**
+ * Una clave guardada pudo salir del catálogo después. Se lee como "sin objeto" o "sin ball".
+ * Un valor que ni siquiera tiene forma de clave sigue siendo un dato corrupto.
+ */
+function storedKeySchema(isKnownKey: (key: string) => boolean) {
+  return z
+    .string()
+    .regex(CATALOG_KEY)
+    .transform((key) => (isKnownKey(key) ? key : null))
+    .nullable()
+    .default(null);
+}
+
+/**
+ * Lo que ya está guardado. Solo tolera claves retiradas del catálogo: el resto se valida
+ * igual que al publicar.
+ */
+export const storedTeamSchema = z
+  .array(
+    publishedPokemonSchema.extend({
+      pokeBall: storedKeySchema(isPokeBallKey),
+      heldItem: storedKeySchema(isHeldItemKey),
+    }),
+  )
+  .max(6)
+  .superRefine(requireUniqueSlots);
 
 export type PublishedPokemon = z.infer<typeof publishedPokemonSchema>;
 

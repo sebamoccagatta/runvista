@@ -16,8 +16,9 @@ El equipo se publica solo, al instante, cada vez que cambia lo que se ve en el o
 - Los cambios en Pokémon de la caja no publican, porque no alteran el equipo.
 - Si hay diferencia, guarda un snapshot nuevo, incrementa `version` y avisa por SSE (`team-published`).
 - Un fallo al publicar no afecta a la acción del usuario: el cambio ya se guardó y el error se registra.
-- Si dos cambios llegan a la vez y chocan en la transacción serializable, se reintenta hasta tres veces.
-- El botón **Actualizar OBS** se quitó. `POST /api/runs/:runId/pokemon/publish` sigue disponible y fuerza una publicación.
+- Si dos cambios llegan a la vez y chocan en la transacción serializable, se reintenta hasta tres veces. Desde el 2026-12-26, un fallo que persiste o que no es un choque se sigue reintentando en segundo plano por unos dos minutos (ver [overlays](../architecture/overlays.md)).
+- El permiso se exige al guardar el cambio, no al publicarlo. La publicación automática es una sincronización interna por partida: no guarda quién hizo el cambio ni depende de que conserve el acceso. No actúa en nombre del dueño ni de un usuario especial.
+- El botón **Actualizar OBS** se quitó. `POST /api/runs/:runId/pokemon/publish` sigue disponible, fuerza una publicación y comprueba el permiso de quien la pide.
 
 ## Alternativas descartadas
 

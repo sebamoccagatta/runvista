@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { isBadgeImageUrl } from '@runvista/pokemon/badges';
-import { isHeldItemKey } from '@runvista/pokemon/held-items';
-import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 
 import { isOverlayLayout, type OverlayLayout } from '../runs/overlays/overlay.api';
 
@@ -40,6 +38,10 @@ interface Viewport {
   width: number;
   height: number;
 }
+
+// La web y la API se despliegan por separado y OBS puede tener abierta una versión anterior:
+// una clave que este catálogo no conoce no se dibuja, pero no invalida el equipo.
+const CATALOG_KEY_PATTERN = /^[a-z0-9-]{1,40}$/;
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const RECONNECT_DELAY_MS = 10_000;
@@ -90,13 +92,13 @@ function isTeamPokemon(value: unknown): value is OverlayTeamPokemon {
   const validPokeBall =
     value.pokeBall === undefined ||
     value.pokeBall === null ||
-    (typeof value.pokeBall === 'string' && isPokeBallKey(value.pokeBall));
+    (typeof value.pokeBall === 'string' && CATALOG_KEY_PATTERN.test(value.pokeBall));
 
   // Snapshots anteriores a heldItem no tienen el campo.
   const validHeldItem =
     value.heldItem === undefined ||
     value.heldItem === null ||
-    (typeof value.heldItem === 'string' && isHeldItemKey(value.heldItem));
+    (typeof value.heldItem === 'string' && CATALOG_KEY_PATTERN.test(value.heldItem));
 
   return (
     validSpecies &&

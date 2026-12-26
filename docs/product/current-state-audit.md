@@ -557,3 +557,34 @@ Nota agregada el 2026-12-26. Las secciones 1 a 14 describen el commit auditado (
 - La reconexión y los avisos en Firefox y Safari, y con un lector de pantalla.
 - El recorrido con sesiones reales de Twitch.
 - La evolución de las respuestas 429 y 503 en las rutas `/events` después del despliegue.
+
+### Segundo bloque: publicación en OBS (H-06 y H-07)
+
+Nota agregada el 2026-12-26. El primer bloque (H-01, H-05 y H-11) ya está integrado en `main` (`76c493a`). Este segundo bloque se desarrolló en la rama `fix/obs-publication-reliability`.
+
+| ID   | Estado                               | Alcance de la corrección                                                                                                |
+| ---- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| H-06 | Corregido para errores transitorios  | La publicación fallida se reintenta en segundo plano, dentro de los [límites documentados](../architecture/overlays.md) |
+| H-07 | Corregido para OBS                   | Una clave retirada del catálogo se lee como vacía y el resto del equipo se muestra. El panel web sigue pendiente (R-2)  |
+| R-1  | Detectado en la revisión y corregido | Un cambio ya guardado llega a OBS aunque su autor pierda el acceso antes de que se publique                             |
+
+**Precisiones sobre la auditoría.** El caso de H-06 que no se había reproducido (falla la última publicación) se reprodujo con PostgreSQL. Además, un corte de la base tenía un solo intento, no tres: solo se reintentaban los conflictos `P2034`. En H-07, una clave retirada en un Pokémon del equipo también impedía cada publicación nueva de esa partida.
+
+**Revisión.** La primera terminó en REQUEST CHANGES por R-1. Tras la corrección, el veredicto final fue **APPROVE**, con estas validaciones:
+
+- 1332 pruebas aprobadas en 143 archivos, además de lint y build.
+- 7 integraciones aprobadas contra un PostgreSQL descartable.
+- 40 rondas de ediciones, publicaciones manuales y revocación en paralelo, sin equipos desactualizados.
+- 60 rondas de eliminación de la partida durante una publicación, sin snapshots huérfanos.
+
+`format:check` sigue fallando en Windows por H-13.
+
+**Limitaciones residuales.** Siguen abiertas y están detalladas en el [registro de deuda técnica](technical-debt.md):
+
+- R-2, R-3 y R-4.
+- Las publicaciones pendientes se pierden si la API se reinicia (P-1).
+- Un corte más largo que el período de recuperación, de unos dos minutos, deja OBS atrasado hasta el próximo cambio (P-2).
+
+**H-02 sigue abierto.** En una comprobación visual en OBS Studio no se vio el iframe de Netlify, pero continúa en el DOM.
+
+**Validación pendiente en producción:** la recuperación de publicaciones contra Neon, el cierre ordenado de la API durante un despliegue y el overlay en OBS Studio con estos cambios.

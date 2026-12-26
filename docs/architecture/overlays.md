@@ -18,7 +18,7 @@ Este documento describe cómo funcionan los overlays de Runvista, desde el edito
 
 El equipo se publica solo. Después de agregar, editar o mover un Pokémon, ya sea el dueño o un colaborador (ver [0003](../decisions/0003-colaboradores-por-run.md)), la API compara el equipo actual con el último snapshot de `RunPublishedTeam`. Si lo visible cambió, guarda un snapshot nuevo, incrementa `version` y emite `team-published`. Si no cambió, no hace nada. Ver [0002](../decisions/0002-publicacion-automatica-equipo.md).
 
-La comparación mira lo que se dibuja: espacio, especie, forma, apodo, nivel, brillo y ball. Un fallo al publicar no afecta a la acción del usuario, y los choques de transacción se reintentan hasta tres veces. `POST /api/runs/:runId/pokemon/publish` sigue disponible para forzar una publicación.
+La comparación mira lo que se dibuja: espacio, especie, forma, apodo, nivel, brillo y ball. Un fallo al publicar no afecta a la acción del usuario. `POST /api/runs/:runId/pokemon/publish` sigue disponible para forzar una publicación.
 
 Consecuencias verificadas por pruebas de integración:
 
@@ -27,6 +27,31 @@ Consecuencias verificadas por pruebas de integración:
 - Editar un Pokémon de la caja no altera el snapshot ni sube la versión.
 - Dos cambios simultáneos publican una sola vez.
 - El snapshot sobrevive a reinicios y se elimina con la partida.
+
+### Autorización y sincronización interna
+
+Son tres pasos separados:
+
+1. **Autorizar y guardar:** `RunPokemonService` comprueba el permiso dentro de la transacción que guarda el cambio. Si lo rechaza, no se publica nada.
+2. **Sincronizar:** después de guardar, la ruta avisa al publicador con el id de la partida, sin actor ni datos del equipo. `TeamSynchronizer` lee el equipo de la base, lo compara y publica. No mira permisos: un cambio ya guardado llega a OBS aunque su autor pierda el acceso enseguida.
+3. **Publicar a pedido:** `POST /pokemon/publish` usa `RunPokemonPublicationService`, que exige el permiso de quien lo pide en ese momento.
+
+`TeamSynchronizer` no debe entregarse a ninguna ruta. Solo lo tiene el publicador automático, que se crea en `server.ts`.
+
+### Recuperación de una publicación fallida
+
+- Los choques de transacción se intentan hasta tres veces en el momento. Si siguen, o si el error es otro (por ejemplo, la base no responde), se reintenta en segundo plano: 8 veces en unos dos minutos, con esperas de 1 a 30 segundos.
+- Cada reintento vuelve a leer el equipo dentro de su transacción: publica el estado actual, nunca el que había al fallar.
+- Hay un solo reintento pendiente por partida, dos en curso a la vez y 500 partidas pendientes como máximo. Un cambio posterior que se publica bien cancela el pendiente; uno que falla lo reemplaza.
+- Un equipo que no pasa la validación no se reintenta. Al agotar los reintentos se registra `Team publication abandoned` y OBS conserva el equipo anterior hasta el próximo cambio.
+- **Límite:** los pendientes viven en memoria. Si la API se reinicia, se pierden y OBS queda con el equipo anterior hasta el próximo cambio. Un cierre ordenado registra qué partidas quedaron pendientes.
+- **Límite:** un intento que ya empezó no tiene un plazo propio. Una consulta que no termina ocupa uno de los dos lugares y puede demorar la recuperación de otras partidas.
+
+### Claves retiradas del catálogo
+
+Un objeto o una ball guardados pueden salir del catálogo después. Al leer se tratan como "sin objeto" o "sin ball" y el resto del equipo se muestra igual; no se reescribe lo guardado. Las claves nuevas se siguen validando contra el catálogo, y un valor sin forma de clave invalida el equipo como antes.
+
+**Límite:** esto vale para OBS. El panel web de Pokémon todavía rechaza la lista si una clave no está en su catálogo: hay que resolverlo antes de retirar una clave.
 
 ## Credenciales OBS
 

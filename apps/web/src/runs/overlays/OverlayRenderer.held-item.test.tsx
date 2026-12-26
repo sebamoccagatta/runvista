@@ -53,6 +53,23 @@ describe('OverlayRenderer held item icon', () => {
     expect(itemIcons(container)).toHaveLength(0);
   });
 
+  it('draws the rest of the team when a key is not in the catalog', () => {
+    const { container, getAllByText } = render(
+      <OverlayRenderer
+        layout={createDefaultOverlayLayout()}
+        pokemon={[
+          member({ heldItem: 'retired-item', pokeBall: 'retired-ball' }),
+          member({ nickname: 'Chori', speciesId: 6, teamSlot: 2, heldItem: 'leftovers' }),
+        ]}
+      />,
+    );
+
+    expect(getAllByText('Pika')).toHaveLength(1);
+    expect(getAllByText('Chori')).toHaveLength(1);
+    expect(itemIcons(container)).toHaveLength(1);
+    expect(container.innerHTML).not.toContain('retired');
+  });
+
   it('hides the icon on a slot that turned off showItem', () => {
     const layout = createDefaultOverlayLayout();
     layout.elements[0]!.showItem = false;

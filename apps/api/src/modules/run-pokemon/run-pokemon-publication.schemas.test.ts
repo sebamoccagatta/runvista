@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { publishedTeamSchema } from './run-pokemon-publication.schemas.js';
+import { publishedTeamSchema, storedTeamSchema } from './run-pokemon-publication.schemas.js';
 
 const charizard = {
   speciesId: 6,
@@ -56,6 +56,50 @@ describe('Published Pokemon team', () => {
           ownerId: 'private-user-id',
         },
       ]).success,
+    ).toBe(false);
+  });
+});
+
+describe('Stored Pokemon team', () => {
+  it.each(['heldItem', 'pokeBall'])('reads a retired %s key as empty', (field) => {
+    const member = { ...charizard, heldItem: 'leftovers', pokeBall: 'ultra-ball' };
+
+    expect(storedTeamSchema.parse([{ ...member, [field]: 'retired-key' }])).toEqual([
+      { ...member, [field]: null },
+    ]);
+  });
+
+  it('still refuses to publish a retired key', () => {
+    for (const field of ['heldItem', 'pokeBall']) {
+      expect(
+        publishedTeamSchema.safeParse([{ ...charizard, [field]: 'retired-key' }]).success,
+      ).toBe(false);
+    }
+  });
+
+  it('reads teams stored before balls and held items existed', () => {
+    expect(storedTeamSchema.parse([charizard])).toEqual([
+      { ...charizard, pokeBall: null, heldItem: null },
+    ]);
+  });
+
+  it.each([
+    ['a key that is not a string', { heldItem: 7 }],
+    ['a value without the shape of a key', { pokeBall: '<img src=x>' }],
+    ['an oversized key', { heldItem: 'a'.repeat(41) }],
+    ['an unexpected field', { ownerId: 'private-user-id' }],
+    ['an invalid level', { level: 150 }],
+    ['an invalid slot', { teamSlot: 7 }],
+  ])('still rejects %s', (_name, overrides) => {
+    expect(storedTeamSchema.safeParse([{ ...charizard, ...overrides }]).success).toBe(false);
+  });
+
+  it('still rejects duplicated slots and oversized teams', () => {
+    expect(storedTeamSchema.safeParse([charizard, charizard]).success).toBe(false);
+    expect(
+      storedTeamSchema.safeParse(
+        Array.from({ length: 7 }, (_, index) => ({ ...charizard, teamSlot: index + 1 })),
+      ).success,
     ).toBe(false);
   });
 });
