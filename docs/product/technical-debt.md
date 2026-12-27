@@ -1,6 +1,6 @@
 # Registro de deuda técnica
 
-Última actualización: 2026-12-26.
+Última actualización: 2026-12-27.
 
 Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolverlos. Ninguno de los que figuran acá está corregido por completo.
 
@@ -29,7 +29,6 @@ Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolve
 | P-2  | Se agota el período de recuperación               | Baja (propuesta) | Límite conocido del diseño    | Media     |
 | H-02 | Iframe promocional de Netlify en OBS              | Media            | Presente en el DOM; no se vio | Media     |
 | H-03 | Avisos de `effect` y `mysql2` por Prisma          | Media            | Abordado; 2 avisos aceptados  | Baja      |
-| H-04 | Checks nuevos de CI todavía no obligatorios       | Media            | Falta configurar GitHub       | Alta      |
 | H-08 | Cuotas superables por concurrencia                | Baja             | Reproducido                   | Baja      |
 | H-09 | Listado limitado a 50 partidas                    | Baja             | Reproducido                   | Baja      |
 | H-12 | Documentación desactualizada                      | Baja             | Confirmado, en parte resuelto | Media     |
@@ -160,16 +159,6 @@ El detalle y la evidencia original están en la sección 11 de la [auditoría](c
 
 También hay que reconsiderarlos si aparece una vía de explotación aplicable. CI los acepta mediante [excepciones versionadas](../architecture/validation.md#auditoría-de-dependencias), limitadas a esa versión. No se fuerzan con overrides ni se cambia Prisma solo para eliminar estos avisos.
 
-### H-04. Integraciones y migraciones fuera de CI
-
-- **Descripción:** CI ya aplica las migraciones, ejecuta las integraciones y audita las dependencias (rama `chore/ci-database-validation`). Falta que esos checks sean obligatorios.
-- **Evidencia:** el ruleset `Protect main` solo exige `Quality Checks`.
-- **Confirmación:** confirmado.
-- **Impacto:** si falla uno de los checks nuevos, se ve en el PR, pero no impide el merge.
-- **Severidad:** media en la auditoría. **Prioridad propuesta:** alta, por el bajo costo.
-- **Resolver cuando:** los checks nuevos hayan corrido en `main`. Los pasos están en [validación](../architecture/validation.md#pendiente-en-github).
-- **Referencias:** [ci.yml](../../.github/workflows/ci.yml), [validación](../architecture/validation.md).
-
 ### H-08. Cuotas superables por concurrencia
 
 - **Descripción:** las cuotas y el tope de colaboradores se cuentan y después se inserta, sin bloqueo.
@@ -202,12 +191,13 @@ También hay que reconsiderarlos si aparece una vía de explotación aplicable. 
 
 ## Cerrados
 
-Corregidos en la rama `chore/ci-database-validation`.
+Corregidos en la rama `chore/ci-database-validation`, integrada con el PR 39. H-04 se completó con la configuración de GitHub, verificada el 2026-12-27.
 
-| ID   | Tema                                 | Resolución                                                                                                              |
-| ---- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| H-10 | Scripts que no exigen una base local | Los 12 scripts comparten una [protección](../architecture/validation.md#protección-de-las-bases-reales) sin excepciones |
-| H-13 | `format:check` falla en Windows      | `.gitattributes` fija LF para `*.css` y `*.html`                                                                        |
+| ID   | Tema                                    | Resolución                                                                                                              |
+| ---- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| H-04 | Integraciones y migraciones fuera de CI | Corren en cada PR a `main` y los [tres checks](../architecture/validation.md#checks-obligatorios) son obligatorios      |
+| H-10 | Scripts que no exigen una base local    | Los 12 scripts comparten una [protección](../architecture/validation.md#protección-de-las-bases-reales) sin excepciones |
+| H-13 | `format:check` falla en Windows         | `.gitattributes` fija LF para `*.css` y `*.html`                                                                        |
 
 ## Otros registros
 

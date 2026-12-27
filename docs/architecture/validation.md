@@ -14,14 +14,11 @@ El workflow es [ci.yml](../../.github/workflows/ci.yml). Corre en cada PR hacia 
 
 La base de CI es un servicio del job: GitHub la crea vacía y la elimina al terminar. No usa secretos ni Neon.
 
-### Pendiente en GitHub
+### Checks obligatorios
 
-El ruleset `Protect main` solo exige `Quality Checks`. Hasta agregar los otros dos, **un fallo en ellos se ve en el PR, pero no impide el merge**.
+El ruleset `Protect main` exige los tres checks para integrar en `main`, con la rama al día. Si uno falla, no se puede hacer el merge. Verificado en GitHub el 2026-12-27.
 
-Después de integrar este cambio y de verlos en verde en `main`, hay que agregar como checks obligatorios, con esos nombres exactos:
-
-- `Database Integrations`
-- `Dependency Audit`
+Si se renombra un job en `ci.yml`, hay que actualizar también el nombre en el ruleset: GitHub quedaría esperando un check que ya no existe.
 
 ## Integraciones con PostgreSQL
 

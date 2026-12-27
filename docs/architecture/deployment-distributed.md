@@ -264,6 +264,8 @@ Si la migración crea tablas, verificar que `runvista_api` tenga permisos CRUD s
   1. Migración correctiva nueva (forward).
   2. Si la migración fue expansiva, el código anterior sigue funcionando: alcanza con el
      rollback de la API.
+     **Excepción:** desde que se publique el MVP Pokémon, volver a la API anterior exige pausar
+     antes las escrituras ([procedimiento](../product/mvp-release-plan.md#recuperación)).
   3. Pérdida o corrupción de datos: restaurar desde el branch `pre-<migración>` o por
      point-in-time a un branch nuevo, verificarlo y promoverlo (o cambiar `DATABASE_URL`).
 - Como API y frontend se despliegan por separado, cada cambio debe tolerar una versión
