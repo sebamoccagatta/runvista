@@ -13,7 +13,9 @@
     "db:migrate": "prisma migrate dev --config prisma7.config.ts",
     "db:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "db:status": "prisma migrate status --config prisma7.config.ts",
-    "test:integration": "tsx scripts/run-integrations.ts"
+    "test:integration": "tsx scripts/run-integrations.ts",
+    "db:local:prepare": "tsx scripts/prepare-local-database.ts",
+    "db:local:seed": "tsx scripts/seed-synthetic-data.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

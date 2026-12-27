@@ -39,6 +39,25 @@ docker rm -f -v runvista-test-db
 
 Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec tsx tests/<archivo>`.
 
+## Entorno local con datos sintéticos
+
+Sirve para ensayar las etapas de B1 en adelante sin tocar producción. Usa la misma base descartable que las integraciones, con datos fijos.
+
+```powershell
+docker run -d --name runvista-local-db -e POSTGRES_USER=runvista_test -e POSTGRES_PASSWORD=runvista_test -e POSTGRES_DB=postgres -p 127.0.0.1:55433:5432 postgres:17
+docker exec runvista-local-db createdb -U runvista_test runvista_test_local
+$env:TEST_DATABASE_URL = "postgresql://runvista_test:runvista_test@127.0.0.1:55433/runvista_test_local"
+pnpm --filter @runvista/api run db:local:prepare
+pnpm --filter @runvista/api run db:local:seed
+```
+
+- `db:local:prepare` marca la base como descartable (solo si está vacía), aplica las migraciones y no escribe datos.
+- `db:local:seed` vuelve a crear siempre los mismos datos: 3 usuarios, 5 partidas en distintos estados, Pokémon en equipo, caja y cementerio, medallas y overlays v1 y v2, con y sin enlace de OBS. Borra las tablas de la aplicación antes de insertar, así que solo funciona sobre la base marcada. El borrado y las inserciones van en una sola transacción: si algo falla, quedan los datos anteriores.
+- Imprime dos sesiones locales, del dueño y del colaborador, para probar permisos con dos navegadores. Son descartables y solo sirven para esa base. A diferencia del resto de los datos, se crean con la fecha real de ejecución y duran siete días; volver a sembrar genera otras e invalida las anteriores.
+- Usa SQL parametrizado y las columnas del esquema actual. No se usan los modelos de Prisma, porque un cliente generado con un esquema más nuevo no funciona sobre el anterior.
+
+Para B1, la siembra de E-1 se hace antes de aplicar sus migraciones; esa secuencia se define en ese bloque.
+
 ## Protección de las bases reales
 
 Estos scripts crean y borran datos. Todos se conectan con `openTestDatabase()`, y una prueba unitaria falla si alguno usa otro camino. No hay ninguna opción para desactivar los controles.
