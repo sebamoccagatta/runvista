@@ -52,3 +52,9 @@ El acceso se concede **por run**, no por persona ni por cuenta.
 - La migración `add_run_invitations` agrega la tabla `RunInvitation`.
 
 Detalles de la implementación en [colaboración](../architecture/collaboration.md).
+
+## Aclaración posterior (2026-12-27)
+
+La decisión original se mantiene: un colaborador no accede a la configuración ni a los overlays, y no puede modificarlos.
+
+El MVP Pokémon amplía solo la **lectura**. El colaborador podrá consultar las reglas del desafío, porque necesita entender las advertencias que va a confirmar ([D-09](../product/pokemon-mvp.md#decisiones-aprobadas)). Las verá por un endpoint propio, que no expone el resto de la configuración, los overlays ni los enlaces de OBS. Modificarlas sigue siendo exclusivo del dueño. Todavía no está implementado.
