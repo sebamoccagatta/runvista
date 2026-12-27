@@ -24,7 +24,7 @@ function createMockDatabase() {
   const findUnique = vi.fn().mockResolvedValue({ ownerId: actorId });
   const findParticipant = vi.fn().mockResolvedValue(null);
   const updateRun = vi.fn().mockResolvedValue({ id: runId, title: 'Nuevo nombre' });
-  const lockRun = vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId }]);
+  const lockRun = vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId, finishedAt: null }]);
   const deleteMany = vi.fn().mockResolvedValue({ count: 0 });
 
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>

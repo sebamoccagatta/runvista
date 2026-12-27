@@ -14,7 +14,7 @@ function createDatabase() {
   const prisma = {
     $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
       callback({
-        $queryRaw: vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId }]),
+        $queryRaw: vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId, finishedAt: null }]),
         runParticipant: {
           findUnique: vi.fn().mockResolvedValue(null),
         },

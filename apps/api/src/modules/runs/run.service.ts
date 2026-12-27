@@ -50,6 +50,8 @@ export class RunService {
           }),
           status: 'DRAFT',
           ownerId: actorId,
+          // `historyComplete` queda en false: hoy una muerte no deja acontecimiento. Se activa acá
+          // recién cuando esté comprobado que todas las operaciones registran sus hechos (ADR 0010).
         },
         select: runSelect,
       });

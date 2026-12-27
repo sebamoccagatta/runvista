@@ -102,7 +102,7 @@ export class RunBadgeService {
   ): Promise<SetRunBadgeResult> {
     const write = { actorId, runId, action: 'manageBadges' as const };
 
-    const result = await writeToRun(this.prisma, write, async (tx) => {
+    const result = await writeToRun(this.prisma, write, async (tx, { history }) => {
       const configuration = await tx.runConfiguration.findUnique({
         where: { runId },
         select: { gameId: true },
@@ -119,13 +119,28 @@ export class RunBadgeService {
       if (!obtained) {
         await tx.runBadge.deleteMany({ where: { runId, badgeKey: key } });
 
+        // Una medalla anterior al historial no tiene acontecimiento, y no se inventa uno.
+        const event = await history.findCurrent({ types: ['BADGE_OBTAINED'], key });
+
+        if (event) {
+          await history.void(event.id);
+        }
+
         return { status: 'OK' as const, obtained: false, obtainedAt: null };
       }
 
-      const row = await tx.runBadge.upsert({
+      const added = await tx.runBadge.createMany({
+        data: [{ runId, badgeKey: key }],
+        skipDuplicates: true,
+      });
+
+      // Repetir la marca no es un hecho nuevo.
+      if (added.count > 0) {
+        await history.record({ type: 'BADGE_OBTAINED', data: { key } });
+      }
+
+      const row = await tx.runBadge.findUniqueOrThrow({
         where: { runId_badgeKey: { runId, badgeKey: key } },
-        create: { runId, badgeKey: key },
-        update: {},
         select: { obtainedAt: true },
       });
 

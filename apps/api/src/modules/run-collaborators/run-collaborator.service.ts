@@ -3,7 +3,7 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import { runWriteTransaction } from '../../db/write-transaction.js';
 
 import { requireRunAction } from '../runs/run-access.js';
-import { lockRun, writeToRun } from '../runs/run-write.js';
+import { assertRunIsOpen, lockRun, writeToRun } from '../runs/run-write.js';
 
 import {
   generateInvitationToken,
@@ -116,7 +116,13 @@ export class RunCollaboratorService {
   }
 
   async revokeInvitation(actorId: string, runId: string, invitationId: string): Promise<boolean> {
-    const write = { actorId, runId, action: 'manageCollaborators' as const };
+    // Quitar acceso sigue disponible con la partida finalizada (D-11).
+    const write = {
+      actorId,
+      runId,
+      action: 'manageCollaborators' as const,
+      allowFinished: true as const,
+    };
 
     const result = await writeToRun(this.prisma, write, (tx) =>
       tx.runInvitation.updateMany({
@@ -130,7 +136,13 @@ export class RunCollaboratorService {
 
   /** El dueño quita a un colaborador de este run. Nunca puede quitarse a sí mismo. */
   async removeCollaborator(actorId: string, runId: string, userId: string): Promise<boolean> {
-    const write = { actorId, runId, action: 'manageCollaborators' as const };
+    // Quitar acceso sigue disponible con la partida finalizada (D-11).
+    const write = {
+      actorId,
+      runId,
+      action: 'manageCollaborators' as const,
+      allowFinished: true as const,
+    };
 
     const result = await writeToRun(this.prisma, write, (tx) =>
       tx.runParticipant.deleteMany({ where: { runId, userId, role: 'PLAYER' } }),
@@ -232,6 +244,9 @@ export class RunCollaboratorService {
         if (existing) {
           return { status: 'ALREADY_MEMBER' as const };
         }
+
+        // Sumarse es obtener acceso. El enlace no se gasta: sirve si la partida se reabre.
+        assertRunIsOpen(run);
 
         const collaborators = await tx.runParticipant.count({
           where: { runId: run.id, role: 'PLAYER' },
