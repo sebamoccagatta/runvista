@@ -1,20 +1,21 @@
 // Prepara una base local descartable para los ensayos: la marca si está vacía y aplica las
 // migraciones. Después se siembra con `pnpm db:local:seed`.
 //
+// Con `--pre-mvp` aplica solo las migraciones anteriores al MVP. Al volver a ejecutarlo sin esa
+// opción se aplican las que faltan, sobre los datos ya sembrados (E-1).
+//
 // Misma protección que la integración: solo acepta una URL de pruebas local, nunca DATABASE_URL.
-// La CLI de Prisma necesita esa variable, así que se fija aquí, solo para ella.
-import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-
 import { prepareTestDatabase } from '../src/db/open-test-database.js';
-import { resolveTestDatabaseUrl } from '../src/db/test-database.js';
 
-const apiRoot = fileURLToPath(new URL('..', import.meta.url));
-const prismaCli = createRequire(import.meta.url).resolve('prisma/build/index.js');
+import { deployMigrations } from './migrations.js';
 
 async function main(): Promise<void> {
-  const databaseUrl = resolveTestDatabaseUrl(process.env);
+  const args = process.argv.slice(2);
+  const preMvp = args.includes('--pre-mvp');
+
+  if (args.length > (preMvp ? 1 : 0)) {
+    throw new Error('La única opción es --pre-mvp');
+  }
 
   const marker = await prepareTestDatabase();
   console.log(
@@ -23,20 +24,7 @@ async function main(): Promise<void> {
       : '✓ Base de pruebas ya marcada; se reutiliza',
   );
 
-  const result = spawnSync(
-    process.execPath,
-    [prismaCli, 'migrate', 'deploy', '--config', 'prisma7.config.ts'],
-    {
-      cwd: apiRoot,
-      env: { ...process.env, DATABASE_URL: databaseUrl },
-      stdio: 'inherit',
-      timeout: 120_000,
-    },
-  );
-
-  if (result.status !== 0) {
-    throw new Error('No se pudieron aplicar las migraciones');
-  }
+  deployMigrations(preMvp ? 'pre-mvp' : 'all');
 
   console.log('✓ Migraciones aplicadas. Ya se puede sembrar con pnpm db:local:seed');
 }

@@ -1,9 +1,19 @@
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 import {
   saveRunConfigurationSchema,
   type SaveRunConfigurationInput,
 } from './run-configuration.schemas.js';
+
+// Lista cerrada: `rules` no forma parte de esta respuesta.
+const configurationSelect = {
+  runId: true,
+  gameId: true,
+  challengeType: true,
+  levelCapIncrease: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.RunConfigurationSelect;
 
 export class RunConfigurationService {
   constructor(private readonly prisma: PrismaClient) {}
@@ -29,6 +39,7 @@ export class RunConfigurationService {
       where: {
         runId,
       },
+      select: configurationSelect,
     });
 
     return {
@@ -72,6 +83,7 @@ export class RunConfigurationService {
           challengeType: data.challengeType,
           ...(levelCapIncrease !== undefined ? { levelCapIncrease } : {}),
         },
+        select: configurationSelect,
       });
     });
   }

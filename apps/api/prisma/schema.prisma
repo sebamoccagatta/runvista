@@ -48,6 +48,9 @@ model User {
 
   createdInvitations  RunInvitation[] @relation("InvitationCreator")
   acceptedInvitations RunInvitation[] @relation("InvitationAcceptor")
+
+  events       RunEvent[] @relation("RunEventActor")
+  voidedEvents RunEvent[] @relation("RunEventVoider")
 }
 
 model Run {
@@ -67,6 +70,21 @@ model Run {
   badges        RunBadge[]
   invitations   RunInvitation[]
 
+  leagueVictories RunLeagueVictory[]
+  events          RunEvent[]
+
+  // Resultado de una partida finalizada: completed | lost | abandoned. `status` guarda el
+  // equivalente que ya entienden los clientes anteriores.
+  outcome    String?   @db.VarChar(20)
+  finishedAt DateTime?
+
+  // false = puede haber hechos anteriores al historial: los totales son un mínimo.
+  historyComplete Boolean @default(false)
+
+  // Listas JSONB. No se incluyen en las respuestas generales de la partida.
+  failedEncounters Json @default("[]")
+  objectives       Json @default("[]")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -85,6 +103,9 @@ model RunConfiguration {
   // Aumento porcentual del nivel de los rivales (0-100). Se aplica al tope de
   // nivel de cada medalla, redondeado al entero más cercano.
   levelCapIncrease Int @default(0)
+
+  // Reglas de la partida. null = sin reglas activas.
+  rules Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -111,10 +132,24 @@ model RunPokemon {
   status   RunPokemonStatus @default(BOX)
   teamSlot Int?
 
+  // Dónde se obtuvo: una clave del catálogo o un texto libre, nunca los dos.
+  locationKey  String? @db.VarChar(80)
+  locationName String? @db.VarChar(80)
+
+  // Forma de obtención. null = sin especificar.
+  obtainMethod String? @db.VarChar(20)
+
+  // Primera especie conocida. null en los Pokémon anteriores al MVP.
+  originSpeciesId Int?
+
+  events RunEvent[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([runId, teamSlot])
+  // Destino de la clave compuesta de RunEvent.
+  @@unique([runId, id])
   @@index([runId, status])
 }
 
@@ -131,6 +166,62 @@ model RunBadge {
 
   @@unique([runId, badgeKey])
   @@index([runId])
+}
+
+// Combate de la Liga ya superado, igual que RunBadge.
+model RunLeagueVictory {
+  id String @id @default(uuid()) @db.Uuid
+
+  runId String @db.Uuid
+  run   Run    @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  memberKey  String   @db.VarChar(60)
+  defeatedAt DateTime @default(now())
+
+  @@unique([runId, memberKey])
+}
+
+// Historial de la partida. Un acontecimiento no se edita ni se borra: se anula.
+model RunEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Orden real dentro de la partida y cursor del historial. En la base es una columna
+  // IDENTITY: la asigna siempre PostgreSQL y no necesita permisos sobre la secuencia.
+  sequence BigInt @unique @default(autoincrement())
+
+  runId String @db.Uuid
+  run   Run    @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  type String @db.VarChar(40)
+
+  // Solo para mostrar: el reloj puede empatar o retroceder. El orden lo da `sequence`.
+  occurredAt DateTime @default(now())
+
+  actorId String? @db.Uuid
+  actor   User?   @relation("RunEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  // La clave incluye runId: un hecho no puede apuntar a otra partida. En la base, SET NULL alcanza
+  // solo a pokemonId; Prisma no puede expresarlo y por eso muestra una advertencia al validar.
+  pokemonId String?     @db.Uuid
+  pokemon   RunPokemon? @relation(fields: [runId, pokemonId], references: [runId, id], onDelete: SetNull)
+
+  // Excepción a una regla -> hecho que la causó.
+  parentId String?    @db.Uuid
+  parent   RunEvent?  @relation("RunEventParent", fields: [runId, parentId], references: [runId, id], onDelete: NoAction)
+  children RunEvent[] @relation("RunEventParent")
+
+  data Json @default("{}")
+
+  voidedAt   DateTime?
+  voidedById String?   @db.Uuid
+  voidedBy   User?     @relation("RunEventVoider", fields: [voidedById], references: [id], onDelete: SetNull)
+
+  // Destino de la clave compuesta de `parent`.
+  @@unique([runId, id])
+  @@index([runId, sequence(sort: Desc)])
+  @@index([runId, type, sequence(sort: Desc)])
+  @@index([pokemonId, sequence(sort: Desc)])
+  @@index([parentId])
 }
 
 // Invitación de un solo uso para colaborar en un run. El enlace es un secreto: aquí
@@ -205,6 +296,13 @@ model RunOverlay {
   // Hash del token OBS de la versión anterior. Se conserva solo para
   // admitir enlaces antiguos; los enlaces nuevos usan obsPublicId.
   obsTokenHash String? @unique @db.VarChar(64)
+
+  // Elementos nuevos del diseño, fuera de `layout`, que queda congelado en v2.
+  // null = diseño anterior al MVP.
+  widgets Json?
+
+  // Sube solo al guardar el diseño, no al renovar o revocar el enlace de OBS.
+  designVersion Int @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

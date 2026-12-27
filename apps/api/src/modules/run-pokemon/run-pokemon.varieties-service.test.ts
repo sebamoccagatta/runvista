@@ -76,6 +76,7 @@ describe('Run Pokemon variety persistence', () => {
         speciesId: 6,
         pokemonId: megaX.pokemonId,
       }),
+      select: expect.any(Object),
     });
   });
 
@@ -90,6 +91,7 @@ describe('Run Pokemon variety persistence', () => {
       data: expect.not.objectContaining({
         pokemonId: expect.anything(),
       }),
+      select: expect.any(Object),
     });
   });
 
@@ -127,6 +129,7 @@ describe('Run Pokemon variety persistence', () => {
     expect(db.updatePokemon).toHaveBeenCalledWith({
       where: { id: pokemonId },
       data: { pokemonId: megaX.pokemonId },
+      select: expect.any(Object),
     });
   });
 
@@ -157,6 +160,7 @@ describe('Run Pokemon variety persistence', () => {
     expect(db.updatePokemon).toHaveBeenCalledWith({
       where: { id: pokemonId },
       data: { pokemonId: null },
+      select: expect.any(Object),
     });
   });
 
@@ -170,6 +174,7 @@ describe('Run Pokemon variety persistence', () => {
     expect(db.updatePokemon).toHaveBeenCalledWith({
       where: { id: pokemonId },
       data: { speciesId: 5, pokemonId: null },
+      select: expect.any(Object),
     });
   });
 
@@ -186,6 +191,7 @@ describe('Run Pokemon variety persistence', () => {
     expect(db.updatePokemon).toHaveBeenCalledWith({
       where: { id: pokemonId },
       data: { speciesId: 6, pokemonId: megaX.pokemonId },
+      select: expect.any(Object),
     });
   });
 
@@ -214,6 +220,7 @@ describe('Run Pokemon variety persistence', () => {
     expect(db.updatePokemon).toHaveBeenCalledWith({
       where: { id: pokemonId },
       data: { nickname: 'Draco' },
+      select: expect.any(Object),
     });
   });
 
@@ -237,6 +244,7 @@ describe('Run Pokemon variety persistence', () => {
     expect(db.updatePokemon).toHaveBeenCalledWith({
       where: { id: pokemonId },
       data: { nickname: 'Draco' },
+      select: expect.any(Object),
     });
   });
 

@@ -1,4 +1,4 @@
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
 
@@ -10,6 +10,20 @@ import {
   type CreateRunInput,
   type UpdateRunInput,
 } from './run.schemas.js';
+
+/**
+ * Campos de las respuestas generales. Es una lista cerrada a propósito: las columnas internas y los
+ * JSONB (objetivos, encuentros fallidos) tienen que pedirse aparte, no viajar en cada listado.
+ */
+const runSelect = {
+  id: true,
+  title: true,
+  description: true,
+  status: true,
+  ownerId: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.RunSelect;
 
 export class RunService {
   constructor(private readonly prisma: PrismaClient) {}
@@ -33,6 +47,7 @@ export class RunService {
           status: 'DRAFT',
           ownerId: actorId,
         },
+        select: runSelect,
       });
 
       await tx.runParticipant.create({
@@ -57,6 +72,7 @@ export class RunService {
         updatedAt: 'desc',
       },
       take: 50,
+      select: runSelect,
     });
 
     return runs.map((run) => ({
@@ -79,6 +95,7 @@ export class RunService {
 
     const run = await this.prisma.run.findUnique({
       where: { id: runId },
+      select: runSelect,
     });
 
     // El rol viaja con el run para que la pantalla muestre solo lo que corresponde.
