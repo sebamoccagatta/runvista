@@ -6,11 +6,11 @@ Qué controla CI, cómo ejecutar lo mismo en local y qué protege a las bases re
 
 El workflow es [ci.yml](../../.github/workflows/ci.yml). Corre en cada PR hacia `main` y en cada push a `main`. Los tres jobs son independientes y van en paralelo.
 
-| Check                   | Qué valida                                                                     | En local                |
-| ----------------------- | ------------------------------------------------------------------------------ | ----------------------- |
-| `Quality Checks`        | Formato, lint, pruebas unitarias y build                                       | Los comandos habituales |
-| `Database Integrations` | Esquema, migraciones desde una base vacía e integraciones, sobre PostgreSQL 17 | `pnpm test:integration` |
-| `Dependency Audit`      | Avisos de seguridad en dependencias de producción y de desarrollo              | `pnpm audit:deps`       |
+| Check                   | Qué valida                                                                                                      | En local                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `Quality Checks`        | Formato, lint, pruebas unitarias y build                                                                        | Los comandos habituales |
+| `Database Integrations` | Esquema, migraciones desde una base vacía y desde datos anteriores al MVP, e integraciones, sobre PostgreSQL 17 | `pnpm test:integration` |
+| `Dependency Audit`      | Avisos de seguridad en dependencias de producción y de desarrollo                                               | `pnpm audit:deps`       |
 
 La base de CI es un servicio del job: GitHub la crea vacía y la elimina al terminar. No usa secretos ni Neon.
 
@@ -37,6 +37,8 @@ docker rm -f -v runvista-test-db
 - `apps/api/src/modules/**/*.integration.ts`
 - `apps/api/src/db/smoke-test.ts`
 
+`tests/mvp-upgrade.ts` (E-1) crea y elimina su propia base en el mismo servidor, `runvista_test_e1_*`, con las mismas protecciones. Aplica las migraciones anteriores al MVP, siembra, aplica el resto y compara. Si se interrumpe, esa base puede quedar: se elimina con el contenedor.
+
 Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec tsx tests/<archivo>`.
 
 ## Entorno local con datos sintéticos
@@ -52,11 +54,10 @@ pnpm --filter @runvista/api run db:local:seed
 ```
 
 - `db:local:prepare` marca la base como descartable (solo si está vacía), aplica las migraciones y no escribe datos.
+- `db:local:prepare --pre-mvp` aplica solo las migraciones anteriores al MVP. Para ensayar la actualización: ejecutarlo con esa opción, sembrar y volver a ejecutarlo sin ella.
 - `db:local:seed` vuelve a crear siempre los mismos datos: 3 usuarios, 5 partidas en distintos estados, Pokémon en equipo, caja y cementerio, medallas y overlays v1 y v2, con y sin enlace de OBS. Borra las tablas de la aplicación antes de insertar, así que solo funciona sobre la base marcada. El borrado y las inserciones van en una sola transacción: si algo falla, quedan los datos anteriores.
 - Imprime dos sesiones locales, del dueño y del colaborador, para probar permisos con dos navegadores. Son descartables y solo sirven para esa base. A diferencia del resto de los datos, se crean con la fecha real de ejecución y duran siete días; volver a sembrar genera otras e invalida las anteriores.
-- Usa SQL parametrizado y las columnas del esquema actual. No se usan los modelos de Prisma, porque un cliente generado con un esquema más nuevo no funciona sobre el anterior.
-
-Para B1, la siembra de E-1 se hace antes de aplicar sus migraciones; esa secuencia se define en ese bloque.
+- Usa SQL parametrizado y solo columnas anteriores al MVP, así que sirve antes y después de sus migraciones. No se usan los modelos de Prisma, porque un cliente generado con un esquema más nuevo no funciona sobre el anterior.
 
 ## Protección de las bases reales
 

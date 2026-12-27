@@ -1,6 +1,6 @@
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
 
@@ -14,6 +14,23 @@ import {
   type MoveRunPokemonInput,
   type UpdateRunPokemonInput,
 } from './run-pokemon.schemas.js';
+
+// Lista cerrada: las columnas nuevas se suman a la respuesta en el bloque que las usa.
+const pokemonSelect = {
+  id: true,
+  runId: true,
+  speciesId: true,
+  pokemonId: true,
+  nickname: true,
+  level: true,
+  isShiny: true,
+  pokeBall: true,
+  heldItem: true,
+  status: true,
+  teamSlot: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.RunPokemonSelect;
 
 export class TeamSlotOccupiedError extends Error {
   constructor() {
@@ -46,6 +63,7 @@ export class RunPokemonService {
     const pokemon = await this.prisma.runPokemon.findMany({
       where: { runId },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: pokemonSelect,
     });
 
     return {
@@ -86,6 +104,7 @@ export class RunPokemonService {
             status: data.status,
             teamSlot: data.status === 'TEAM' ? data.teamSlot! : null,
           },
+          select: pokemonSelect,
         });
 
         return {
@@ -184,6 +203,7 @@ export class RunPokemonService {
               heldItem: data.heldItem,
             }),
           },
+          select: pokemonSelect,
         });
 
         return {
@@ -231,6 +251,7 @@ export class RunPokemonService {
             status: data.status,
             teamSlot: data.status === 'TEAM' ? data.teamSlot! : null,
           },
+          select: pokemonSelect,
         });
 
         return {

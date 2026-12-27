@@ -87,6 +87,7 @@ describe('RunPokemonService operations', () => {
           nickname: 'Nuevo Ninja',
           level: 50,
         },
+        select: expect.any(Object),
       });
     });
 
@@ -98,6 +99,7 @@ describe('RunPokemonService operations', () => {
       expect(db.updatePokemon).toHaveBeenCalledWith({
         where: { id: pokemonId },
         data: { isShiny: true },
+        select: expect.any(Object),
       });
     });
 
@@ -149,6 +151,7 @@ describe('RunPokemonService operations', () => {
           status: 'TEAM',
           teamSlot: 3,
         },
+        select: expect.any(Object),
       });
     });
 
@@ -163,6 +166,7 @@ describe('RunPokemonService operations', () => {
           status: 'BOX',
           teamSlot: null,
         },
+        select: expect.any(Object),
       });
     });
 
@@ -177,6 +181,7 @@ describe('RunPokemonService operations', () => {
           status: 'FAINTED',
           teamSlot: null,
         },
+        select: expect.any(Object),
       });
     });
 

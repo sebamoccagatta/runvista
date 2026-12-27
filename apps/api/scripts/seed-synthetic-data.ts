@@ -7,9 +7,6 @@
 // contenido de las tablas de la aplicación antes de insertar, así que nunca debe apuntar a otra cosa.
 // Los datos se crean con SQL y no con los modelos de Prisma: un cliente generado con un esquema
 // más nuevo no funciona sobre el esquema anterior.
-import { readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { createDefaultOverlayLayout, upgradeLayout } from '@runvista/overlay-engine';
 import { isGameBadgeKey } from '@runvista/pokemon/badges';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
@@ -23,8 +20,9 @@ import {
 } from '../src/modules/run-pokemon/run-pokemon-publication.schemas.js';
 import { hashOverlayToken } from '../src/modules/run-overlays/overlay-token.js';
 
+import { preMvpMigrations } from './migrations.js';
+
 const NOW = new Date('2026-12-27T12:00:00.000Z');
-const migrationsDir = fileURLToPath(new URL('../prisma/migrations', import.meta.url));
 
 // Identificadores fijos: el mismo dato siempre tiene el mismo id.
 function uuid(n: number): string {
@@ -152,18 +150,20 @@ const TOKEN_JOHTO_LEGACY = overlayToken(4);
 
 type TransactionClient = Parameters<Parameters<DatabaseClient['$transaction']>[0]>[0];
 
-async function countMigrations(
-  prisma: DatabaseClient,
-): Promise<{ applied: number; folders: number }> {
-  const [row] = await prisma.$queryRaw<[{ n: number }]>`
-    SELECT count(*)::int AS n FROM "_prisma_migrations" WHERE finished_at IS NOT NULL
+/**
+ * Alcanza con el esquema anterior al MVP: las migraciones posteriores solo agregan, así que la
+ * misma siembra sirve antes y después de aplicarlas.
+ */
+async function assertMigrated(prisma: DatabaseClient): Promise<void> {
+  const applied = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT "migration_name" AS "name" FROM "_prisma_migrations" WHERE "finished_at" IS NOT NULL
   `;
+  const names = new Set(applied.map((migration) => migration.name));
+  const missing = preMvpMigrations().filter((name) => !names.has(name));
 
-  const folders = readdirSync(migrationsDir, { withFileTypes: true }).filter((entry) =>
-    entry.isDirectory(),
-  ).length;
-
-  return { applied: row?.n ?? 0, folders };
+  if (missing.length > 0) {
+    throw new Error(`Faltan ${missing.length} migraciones. Ejecutá antes pnpm db:local:prepare.`);
+  }
 }
 
 async function resetApplicationTables(tx: TransactionClient): Promise<void> {
@@ -177,13 +177,7 @@ async function main(): Promise<void> {
   const prisma = await openTestDatabase();
 
   try {
-    const migrations = await countMigrations(prisma);
-
-    if (migrations.applied !== migrations.folders) {
-      throw new Error(
-        `Hay ${migrations.applied} migraciones aplicadas de ${migrations.folders}. Aplicá todas antes de sembrar.`,
-      );
-    }
+    await assertMigrated(prisma);
 
     const sessionTokens = await prisma.$transaction(
       async (tx) => {

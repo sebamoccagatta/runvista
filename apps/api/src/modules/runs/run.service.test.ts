@@ -74,6 +74,7 @@ describe('RunService', () => {
           status: 'DRAFT',
           ownerId: actorId,
         },
+        select: expect.any(Object),
       });
 
       expect(db.createParticipant).toHaveBeenCalledWith({
@@ -103,6 +104,7 @@ describe('RunService', () => {
           status: 'DRAFT',
           ownerId: actorId,
         },
+        select: expect.any(Object),
       });
     });
 
@@ -135,7 +137,35 @@ describe('RunService', () => {
         },
         orderBy: { updatedAt: 'desc' },
         take: 50,
+        select: expect.any(Object),
       });
+    });
+  });
+
+  describe('response fields', () => {
+    it('asks only for the public columns in every general response', async () => {
+      const db = createMockDatabase();
+      const publicColumns = [
+        'createdAt',
+        'description',
+        'id',
+        'ownerId',
+        'status',
+        'title',
+        'updatedAt',
+      ];
+
+      await db.service.create(actorId, { title: 'Pokémon Y' });
+      await db.service.list(actorId);
+      await db.service.getById(actorId, runId);
+
+      const selects = [db.createRun, db.findMany, db.findUnique].map(
+        (query) => query.mock.lastCall?.[0].select,
+      );
+
+      for (const select of selects) {
+        expect(Object.keys(select).sort()).toEqual(publicColumns);
+      }
     });
   });
 
@@ -169,6 +199,7 @@ describe('RunService', () => {
       });
       expect(db.findUnique).toHaveBeenCalledWith({
         where: { id: runId },
+        select: expect.any(Object),
       });
     });
 

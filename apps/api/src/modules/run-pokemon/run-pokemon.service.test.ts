@@ -84,6 +84,7 @@ describe('RunPokemonService', () => {
           runId,
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: expect.any(Object),
       });
 
       expect(result).toEqual({
@@ -151,6 +152,7 @@ describe('RunPokemonService', () => {
           status: 'TEAM',
           teamSlot: 1,
         },
+        select: expect.any(Object),
       });
 
       expect(result).toEqual({
@@ -178,6 +180,7 @@ describe('RunPokemonService', () => {
           status: 'BOX',
           teamSlot: null,
         },
+        select: expect.any(Object),
       });
     });
 
@@ -197,6 +200,7 @@ describe('RunPokemonService', () => {
           isShiny: true,
           teamSlot: null,
         }),
+        select: expect.any(Object),
       });
     });
 

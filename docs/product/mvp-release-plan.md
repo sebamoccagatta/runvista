@@ -1,6 +1,6 @@
 # MVP Pokémon: plan de implementación y lanzamiento
 
-Fecha: 2026-12-27. Nada de esto está implementado: la rama, los cambios de CI y los scripts se crean al empezar B0.
+Fecha: 2026-12-27. B0 está integrado en `release/pokemon-mvp`. B1 está en curso: B1.1 (modelo de datos y E-1) espera revisión.
 
 **Aprobado (D-17):** rama de integración, bloques por PR, validación en local y en GitHub Actions, un único PR final hacia `main` y publicación del MVP completo. **No hay staging en la nube** ni se crea infraestructura: ni proyectos de Neon, servicios de Northflank, sitios de Netlify, dominios ni aplicaciones de Twitch.
 
@@ -230,17 +230,17 @@ Además:
 | SSE         | Eventos nuevos, cliente viejo que los ignora, cupos sin cambios                                                                                                                                   |
 | Manual      | Los [escenarios locales](#escenarios-locales-reproducibles) marcados como manuales                                                                                                                |
 
-Hoy CI aplica las migraciones solo sobre una base **vacía**. Falta una prueba que migre una base con datos del esquema anterior (E-1): es parte de B1.
+CI aplica las migraciones sobre una base vacía y, en otra, sobre datos del esquema anterior (E-1, `apps/api/tests/mvp-upgrade.ts`).
 
 ## Migraciones
 
 Sigue el patrón expandir → desplegar → contraer de [despliegue distribuido](../architecture/deployment-distributed.md#migraciones).
 
-1. **Expandir:** columnas y tablas nuevas de la [arquitectura](../architecture/pokemon-mvp.md#modelo-de-datos-propuesto). La API actual sigue en servicio sobre ese esquema hasta que se despliega la nueva.
+1. **Expandir:** columnas y tablas nuevas de la [arquitectura](../architecture/pokemon-mvp.md#modelo-de-datos). La API actual sigue en servicio sobre ese esquema hasta que se despliega la nueva.
 2. **Desplegar:** API y después web.
 3. **Contraer, en otra versión:** quitar `status` y `teamSlot` del registro, y los valores derivados de estado y modalidad.
 
-Los bloques pueden agregar migraciones a la rama. Antes del lanzamiento se ensaya la secuencia completa en local (E-1). Las tablas nuevas y la secuencia de `RunEvent` necesitan permisos para el rol `runvista_api`. Las migraciones usan siempre la conexión directa, nunca el pooler.
+Los bloques pueden agregar migraciones a la rama. Antes del lanzamiento se ensaya la secuencia completa en local (E-1). Las tablas nuevas necesitan permisos para el rol `runvista_api`; la secuencia de `RunEvent`, no. Las migraciones usan siempre la conexión directa, nunca el pooler.
 
 ## Lanzamiento
 
@@ -248,7 +248,7 @@ El problema a resolver es el orden. Netlify y Northflank despliegan `main` al mi
 
 1. **Preparar.** Todos los escenarios aprobados sobre el commit exacto que se va a integrar, rama al día con `main` y los tres checks en verde. Sin PR urgentes abiertos. Permisos efectivos y membresías de `runvista_api` comprobados en Neon: si hereda escritura, la pausa no protege y hay que corregirlo antes. Horario sin transmisiones conocidas.
 2. **Respaldar.** Backup lógico y branch `pre-pokemon-mvp` en el proyecto de Neon que ya existe. Es el procedimiento habitual antes de migrar, no un entorno nuevo.
-3. **Migrar.** Aplicar en producción con el rol dueño y la conexión directa. Comprobar los permisos sobre las tablas y la secuencia nuevas. La API actual sigue en servicio. Comprobar una partida y un overlay.
+3. **Migrar.** Aplicar en producción con el rol dueño y la conexión directa. Comprobar los permisos sobre las tablas nuevas. La API actual sigue en servicio. Comprobar una partida y un overlay.
 4. **Retener la web.** Bloquear la publicación automática en Netlify, de modo que compile pero no publique. Si el plan no lo permite, detener sus builds hasta el paso 7 (T-11).
 5. **Integrar** el PR final en `main` con squash. Northflank despliega la API.
 6. **Comprobar la API** con la web **anterior** todavía publicada: login, equipo, medallas y un OBS abierto desde antes. Desde el paso 5, volver a la API anterior exige siempre pausar las escrituras.

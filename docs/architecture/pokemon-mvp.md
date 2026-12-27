@@ -1,6 +1,6 @@
 # MVP Pokémon: análisis y diseño técnico
 
-Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`. No hay nada implementado.
+Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`. Implementado hasta ahora: B0 y el [modelo de datos](#modelo-de-datos) de B1 (B1.1).
 
 El comportamiento esperado está en la [especificación funcional](../product/pokemon-mvp.md) y el orden de trabajo en el [plan de lanzamiento](../product/mvp-release-plan.md).
 
@@ -59,16 +59,16 @@ Este documento separa las [decisiones técnicas aprobadas](#decisiones-técnicas
 
 Habilidades y movimientos no existen en el modelo ni en los catálogos **[C]**. Quedan fuera del MVP **[A]**.
 
-## Modelo de datos propuesto
+## Modelo de datos
 
-Todo es **[P]** salvo lo indicado. Son cambios aditivos: columnas opcionales o con valor por defecto y dos tablas nuevas.
+Implementado en B1.1 **[C]**, en las migraciones `20261227200000_add_mvp_foundation` y `20261227200100_mvp_foundation_constraints`. Son cambios aditivos: columnas opcionales o con valor por defecto y dos tablas nuevas. Todavía no las usa ninguna función.
 
 ```prisma
 model Run {
   // ...campos actuales, sin cambios
   outcome          String?   @db.VarChar(20)  // completed | lost | abandoned
   finishedAt       DateTime?
-  historyComplete  Boolean   @default(false)  // la API nueva lo pone en true al crear
+  historyComplete  Boolean   @default(false)  // true al crear, desde que se registren acontecimientos
   failedEncounters Json      @default("[]")   // [A]
   objectives       Json      @default("[]")   // [A]
 }
@@ -101,14 +101,16 @@ model RunEvent {
   type       String    @db.VarChar(40)
   occurredAt DateTime  @default(now())        // solo para mostrar
   actorId    String?   @db.Uuid               // FK, onDelete: SetNull
-  pokemonId  String?   @db.Uuid               // FK, onDelete: SetNull
-  parentId   String?   @db.Uuid               // excepción -> hecho que la causó
+  pokemonId  String?   @db.Uuid               // FK [runId, pokemonId], onDelete: SetNull
+  parentId   String?   @db.Uuid               // FK [runId, parentId], NoAction: excepción -> hecho que la causó
   data       Json      @default("{}")
   voidedAt   DateTime?
   voidedById String?   @db.Uuid               // FK, onDelete: SetNull
+  @@unique([runId, id])                       // destino de la clave de parentId; igual en RunPokemon
   @@index([runId, sequence(sort: Desc)])
-  @@index([runId, type])
-  @@index([pokemonId])
+  @@index([runId, type, sequence(sort: Desc)])
+  @@index([pokemonId, sequence(sort: Desc)])
+  @@index([parentId])
 }
 
 model RunOverlay {
@@ -118,7 +120,26 @@ model RunOverlay {
 }
 ```
 
-Restricciones `CHECK`: `outcome` y `finishedAt` presentes o ausentes a la vez; `locationKey` y `locationName` nunca juntas; los JSONB de lista son arrays y respetan su cantidad máxima.
+Restricciones `CHECK`:
+
+- `outcome` y `finishedAt`, presentes o ausentes a la vez; `outcome`, solo uno de sus tres valores.
+- `locationKey` y `locationName`, nunca juntas; `originSpeciesId`, en el mismo rango que `speciesId`.
+- `failedEncounters` y `objectives` son arrays, y `objectives` tiene 30 elementos como máximo. La cantidad de encuentros fallidos se agrega en B2 (T-3).
+- `rules`, `widgets` y `data` son objetos. "Sin reglas" y "sin elementos" son `NULL`, nunca un `null` de JSON.
+- `voidedById` exige `voidedAt`; `designVersion` no es negativa.
+
+Al eliminar un Pokémon, `ON DELETE SET NULL ("pokemonId")` vacía solo esa columna y el acontecimiento sigue en su partida. Prisma no puede expresar esa lista: muestra una advertencia al validar y no la detecta como diferencia. Si una migración futura recrea esa clave, hay que conservarla; una integración lo comprueba.
+
+`type` y `obtainMethod` no tienen una lista cerrada en la base: crecen con los bloques y los valida la API.
+
+Ajustes respecto de la propuesta:
+
+| Ajuste                                                      | Motivo                                                                                                                                                                              |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Los índices por tipo y por Pokémon incluyen `sequence`      | Sin ella, filtrar obliga a ordenar en cada página. Con 20.000 acontecimientos, las consultas usan el índice y no ordenan **[C]**                                                    |
+| `parentId` es una clave foránea, con índice                 | Anular un hecho busca sus excepciones. La clave impide que apunte a algo inexistente                                                                                                |
+| `parentId` y `pokemonId` usan claves compuestas con `runId` | Con claves simples, un hecho podía apuntar a otra partida, y por `parentId` eso impedía eliminarla **[C]**. Requieren un índice único `(runId, id)` en `RunEvent` y en `RunPokemon` |
+| `data` no tiene tope de tamaño en la base                   | Un `RULES_CHANGED` con 20 reglas propias de 200 caracteres supera los 2 KB propuestos: el tope bloquearía un cambio legítimo. Se define con T-1                                     |
 
 ### Por qué no se amplían los enums
 
@@ -140,7 +161,7 @@ El costo es un dato derivado repetido. Se elimina en una migración posterior, c
 
 - Se validan con Zod al escribir **y** al leer. Un valor ilegible se degrada a "sin datos" con un registro en el log; nunca impide abrir la partida ni responde 404 en OBS.
 - Viven en `Run` y no en `RunConfiguration` porque esa fila no existe hasta elegir el juego **[C]**.
-- `RunService.list`, `getById` y `create` devuelven hoy la fila entera **[C]**. Hay que pasar a un `select` explícito **en el mismo cambio** que agrega las columnas. Si no, la lista enviaría hasta 50 veces esos JSONB.
+- Las respuestas de partidas, Pokémon y configuración usan un `select` cerrado desde B1.1 **[C]**. Devolvían la fila entera: la lista habría enviado hasta 50 veces esos JSONB. Cada bloque suma los campos que expone.
 
 ## Historial
 
@@ -149,9 +170,11 @@ El costo es un dato derivado repetido. Se elimina en una migración posterior, c
 **Orden [A], DT-2.** `sequence` es una secuencia creciente de PostgreSQL. Define cuál es el último hecho, qué se puede anular y el cursor del historial. `occurredAt` solo se muestra: sale del reloj de la API, tiene precisión de milisegundos y puede empatar.
 
 - El valor se asigna al insertar, siempre **con el candado de la partida ya tomado**. Así, dentro de una partida, el orden de la secuencia es el orden real.
-- Es global y puede tener saltos. No es un contador ni se muestra como tal.
-- La API la envía como texto, porque es un entero de 64 bits.
-- `runvista_api` necesita `USAGE` sobre la secuencia. B1 lo comprueba con una inserción hecha con ese rol.
+- Es global y puede tener saltos, por otras partidas o por una transacción deshecha. No es un contador, no se muestra como tal y nada debe suponer valores consecutivos.
+- El candado llega en B1.2. Hasta entonces la base genera valores únicos y crecientes, pero no garantiza por sí sola el orden entre escrituras simultáneas.
+- La API la envía y la recibe como texto: es un entero de 64 bits, y un `number` de JavaScript pierde precisión desde 2^53 + 1 **[C]**.
+- La columna es `GENERATED ALWAYS AS IDENTITY`. Con `BIGSERIAL`, el rol de la API necesitaría `USAGE` sobre la secuencia y, si faltara en producción, fallaría toda escritura que registre un hecho. Con `IDENTITY` alcanza el `INSERT` sobre la tabla, y nadie puede elegir ni cambiar el valor **[C]**.
+- La secuencia usa `CACHE 1`. Con más, cada conexión reservaría un tramo y el orden dejaría de ser el real. Una integración lo controla.
 
 | Tipo                           | `data`                                           | Al anularlo                                                                           |
 | ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
@@ -213,7 +236,16 @@ muertes = DIED no anulados
 
 La fórmula se contrastó con un modelo que recorre todas las combinaciones de morir, morir sin acontecimiento, revivir y anular, de hasta 8 pasos: **2.518 secuencias, sin diferencias [C]**. La primera versión de este documento fallaba en 518, al volver a morir sin acontecimiento después de una resurrección. Es una prueba del cálculo, no del código, que todavía no existe. Los casos que tiene que cubrir la implementación están en los [criterios de aceptación](../product/mvp-release-plan.md#secuencias-de-estadísticas).
 
-`historyComplete` distingue el cero real del desconocido. Es `false` por defecto a propósito: cubre las partidas existentes y también las que cree la API vieja durante el despliegue. Con `false`, los totales se muestran como "N o más".
+`historyComplete` distingue el cero real del desconocido. Con `false`, los totales se muestran como "N o más". Indica si la partida **nació** con historial, no si tiene acontecimientos. Contrato para B1.3:
+
+| Partida                                             | Valor                                                               |
+| --------------------------------------------------- | ------------------------------------------------------------------- |
+| Creada por la API nueva con el historial habilitado | `true`, fijado de forma explícita al crearla                        |
+| Creada así y todavía sin acontecimientos            | `true`: su cero es real                                             |
+| Anterior al MVP                                     | `false`. No cambia al registrar su primer acontecimiento ni después |
+| Creada por la API anterior sobre el esquema nuevo   | `false`, por el valor por defecto de la base                        |
+
+El valor por defecto de PostgreSQL es `false` y no cambia. Hasta B1.3 la API tampoco lo fija: ninguna partida nace con `true` mientras no se registren acontecimientos.
 
 ### Familias por Pokémon
 

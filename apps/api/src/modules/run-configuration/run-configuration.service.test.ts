@@ -74,6 +74,7 @@ describe('RunConfigurationService', () => {
         where: {
           runId,
         },
+        select: expect.any(Object),
       });
 
       expect(result).toEqual({
@@ -145,6 +146,7 @@ describe('RunConfigurationService', () => {
           gameId: 'y',
           challengeType: 'RANDOMLOCKE',
         },
+        select: expect.any(Object),
       });
 
       expect(result).toEqual(configuration);
