@@ -110,7 +110,7 @@ Como el resto de los eventos, se coordina en memoria de una única instancia de 
 ## Pruebas
 
 - Unitarias y con conexiones SSE reales: `run-access.test.ts`, `invitation-token.test.ts`, `run-collaborator.routes.test.ts`, `leave-live-channel.sse.test.ts`, `stream-lifecycle.sse.test.ts` y las del frontend (`use-run-live-updates`, `RunLiveStatusNotice`, `CollaboratorsPanel`, `AcceptInvitationPage`, `RunCard.role`, `DashboardPage.invitation`, `RunDetailsPage`).
-- Integración con PostgreSQL: `apps/api/tests/run-collaborators-access.ts` y `apps/api/tests/run-invitations.ts`. Se ejecutan con `pnpm exec tsx tests/<archivo>` desde `apps/api`.
+- Integración con PostgreSQL: `apps/api/tests/run-collaborators-access.ts` y `apps/api/tests/run-invitations.ts`. Se ejecutan con `pnpm test:integration` (ver [validación](validation.md)).
 
 ## Limitaciones conocidas
 

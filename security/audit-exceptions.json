@@ -1,0 +1,30 @@
+[
+  {
+    "advisory": "GHSA-7589-6fvf-x4pw",
+    "package": "effect",
+    "version": "3.20.0",
+    "severity": "high",
+    "reason": "Prisma 7.10.1 fija esta versión. Su configuración no usa Schema.TemplateLiteral ni recibe datos externos, y la API compilada no carga el paquete.",
+    "reference": "docs/product/technical-debt.md",
+    "reevaluateWhen": [
+      "Prisma publica una 7.x corregida",
+      "Se migra a Prisma 8",
+      "La API empieza a usar effect",
+      "Aparece una vía de explotación aplicable"
+    ]
+  },
+  {
+    "advisory": "GHSA-f763-mv98-7rv9",
+    "package": "mysql2",
+    "version": "3.24.4",
+    "severity": "high",
+    "reason": "Prisma 7.10.1 fija esta versión. Solo se usa para conectarse a MySQL: Runvista usa PostgreSQL y la API compilada no carga el paquete.",
+    "reference": "docs/product/technical-debt.md",
+    "reevaluateWhen": [
+      "Prisma publica una 7.x corregida",
+      "Se migra a Prisma 8",
+      "Se usa MySQL",
+      "Aparece una vía de explotación aplicable"
+    ]
+  }
+]

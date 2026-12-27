@@ -633,3 +633,19 @@ Nota agregada el 2026-12-26. El segundo bloque ya está integrado en `main` (`c4
 `format:check` sigue fallando en el árbol de Windows por H-13.
 
 Las condiciones para reconsiderar los avisos abiertos están en el [registro de deuda técnica](technical-debt.md).
+
+### Cuarto bloque: CI y scripts de base (H-04, H-10 y H-13)
+
+Nota agregada el 2026-12-26. El tercer bloque (H-03) ya está integrado en `main` mediante el PR 38 (`f7a1ce5`); los avisos de `effect` y `mysql2` siguen abiertos y aceptados. Este cuarto bloque se desarrolló en la rama `chore/ci-database-validation`.
+
+| ID   | Estado    | Alcance                                                                                                                                        |
+| ---- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| H-10 | Corregido | Todos los scripts que escriben en PostgreSQL usan una protección compartida                                                                    |
+| H-04 | Abordado  | CI aplica las migraciones desde cero, ejecuta las integraciones y audita las dependencias. Falta marcar los checks como obligatorios en GitHub |
+| H-13 | Corregido | `.gitattributes` fija LF para `*.css` y `*.html`, que tenía el mismo problema en un checkout nuevo; el contenido de los archivos no cambia     |
+
+**Precisión sobre la auditoría.** H-10 nombraba dos scripts sin protección, pero la de los otros también se podía saltear: solo miraba el host de la URL, y `pg` da prioridad al parámetro `?host=`.
+
+**Validación.** 1425 pruebas en 146 archivos, lint, build, `format:check` y auditoría. También pasan las 12 integraciones sobre una base vacía con las 14 migraciones.
+
+El funcionamiento está en [validación automática](../architecture/validation.md).

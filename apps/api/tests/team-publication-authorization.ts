@@ -6,7 +6,7 @@ import { Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { buildApp } from '../src/app.js';
-import { createPrismaClient } from '../src/db/prisma.js';
+import { openTestDatabase } from '../src/db/open-test-database.js';
 
 import { RunCollaboratorService } from '../src/modules/run-collaborators/run-collaborator.service.js';
 import { overlayEventBus } from '../src/modules/run-overlays/overlay-events.js';
@@ -18,21 +18,8 @@ import { createTeamAutoPublisher } from '../src/modules/run-pokemon/team-auto-pu
 import { TeamSynchronizer } from '../src/modules/run-pokemon/team-synchronizer.js';
 import { RunService } from '../src/modules/runs/run.service.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
-
-if (
-  process.env.NODE_ENV === 'production' ||
-  !['localhost', '127.0.0.1'].includes(new URL(databaseUrl).hostname)
-) {
-  throw new Error('Integration tests must run against a local database');
-}
-
 const origin = 'http://localhost:5173';
-const prisma = createPrismaClient(databaseUrl);
+const prisma = await openTestDatabase();
 
 const ownerId = randomUUID();
 const collaboratorId = randomUUID();
@@ -297,10 +284,13 @@ async function run() {
       );
       assert.deepEqual(statuses, Array(8).fill(200));
       assert.equal(await s.call(ownerId, 'DELETE', `/collaborators/${collaboratorId}`), 204);
-      await allowPublications();
 
+      // Se lee con las publicaciones todavía bloqueadas: después, el reintento pendiente puede
+      // publicar antes que esta lectura.
       const row = await prisma.runPokemon.findUniqueOrThrow({ where: { id: s.pokemonId } });
       const before = (await s.version())!;
+
+      await allowPublications();
 
       // Compiten con el reintento pendiente por publicar el mismo estado.
       await Promise.all(Array.from({ length: 4 }, () => publisher(s.runId)));

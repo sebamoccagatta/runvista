@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { createPrismaClient } from '../src/db/prisma.js';
+import { openTestDatabase } from '../src/db/open-test-database.js';
 
 import { RunOverlayService } from '../src/modules/run-overlays/run-overlay.service.js';
 import { createDefaultOverlayLayout } from '../src/modules/run-overlays/run-overlay.schemas.js';
@@ -12,20 +12,7 @@ import { RunPokemonService } from '../src/modules/run-pokemon/run-pokemon.servic
 import { createTeamAutoPublisher } from '../src/modules/run-pokemon/team-auto-publisher.js';
 import { TeamSynchronizer } from '../src/modules/run-pokemon/team-synchronizer.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
-
-if (
-  process.env.NODE_ENV === 'production' ||
-  !['localhost', '127.0.0.1'].includes(new URL(databaseUrl).hostname)
-) {
-  throw new Error('Integration tests must run against a local database');
-}
-
-const prisma = createPrismaClient(databaseUrl);
+const prisma = await openTestDatabase();
 const pokemonService = new RunPokemonService(prisma);
 const synchronizer = new TeamSynchronizer(prisma);
 const overlays = new RunOverlayService(prisma);

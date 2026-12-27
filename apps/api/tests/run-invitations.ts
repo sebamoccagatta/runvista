@@ -1,9 +1,7 @@
-import 'dotenv/config';
-
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-import { createPrismaClient } from '../src/db/prisma.js';
+import { openTestDatabase } from '../src/db/open-test-database.js';
 
 import {
   MAX_COLLABORATORS,
@@ -12,22 +10,7 @@ import {
 } from '../src/modules/run-collaborators/run-collaborator.service.js';
 import { RunService } from '../src/modules/runs/run.service.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
-
-const database = new URL(databaseUrl);
-
-if (
-  process.env.NODE_ENV === 'production' ||
-  !['localhost', '127.0.0.1'].includes(database.hostname)
-) {
-  throw new Error('Integration tests must run against a local database');
-}
-
-const prisma = createPrismaClient(databaseUrl);
+const prisma = await openTestDatabase();
 const runs = new RunService(prisma);
 const collaborators = new RunCollaboratorService(prisma);
 

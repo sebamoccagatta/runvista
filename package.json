@@ -17,6 +17,8 @@
     "start": "node apps/api/dist/server.js",
     "dev": "pnpm run build:packages && pnpm --parallel --filter @runvista/web --filter @runvista/api run dev",
     "test": "vitest run",
+    "test:integration": "pnpm run build:packages && pnpm --filter @runvista/api run test:integration",
+    "audit:deps": "node scripts/audit-dependencies.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:fix": "eslint . --fix",

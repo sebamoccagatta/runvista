@@ -49,3 +49,75 @@ jobs:
 
       - name: Build applications
         run: pnpm build
+
+  database:
+    name: Database Integrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Base descartable: GitHub la crea vacía para este job y la elimina al terminar.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: runvista_test
+          POSTGRES_PASSWORD: runvista_test
+          POSTGRES_DB: runvista_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U runvista_test -d runvista_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      # Credenciales exclusivas de esta base; no son un secreto.
+      TEST_DATABASE_URL: postgresql://runvista_test:runvista_test@127.0.0.1:5432/runvista_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Valida el esquema, genera el cliente, aplica las migraciones y ejecuta las integraciones.
+      - name: Run migrations and integrations
+        run: pnpm test:integration
+
+  audit:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Usa el lockfile: no hace falta instalar dependencias.
+      - name: Audit dependencies
+        run: pnpm audit:deps

@@ -1,14 +1,6 @@
-import 'dotenv/config';
+import { openTestDatabase } from './open-test-database.js';
 
-import { createPrismaClient } from './prisma.js';
-
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
-
-const prisma = createPrismaClient(databaseUrl);
+const prisma = await openTestDatabase();
 
 async function main() {
   const rollbackSignal = new Error('ROLLBACK_SMOKE_TEST');
