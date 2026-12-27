@@ -1,10 +1,8 @@
-import 'dotenv/config';
-
 import assert from 'node:assert/strict';
 
 import { DEFAULT_OVERLAY_STYLE } from '@runvista/overlay-engine';
 
-import { createPrismaClient } from '../src/db/prisma.js';
+import { openTestDatabase } from '../src/db/open-test-database.js';
 
 import { createDefaultOverlayLayout } from '../src/modules/run-overlays/run-overlay.schemas.js';
 
@@ -13,22 +11,7 @@ import {
   RunOverlayService,
 } from '../src/modules/run-overlays/run-overlay.service.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
-
-const database = new URL(databaseUrl);
-
-if (
-  process.env.NODE_ENV === 'production' ||
-  !['localhost', '127.0.0.1'].includes(database.hostname)
-) {
-  throw new Error('Integration tests must run against a local database');
-}
-
-const prisma = createPrismaClient(databaseUrl);
+const prisma = await openTestDatabase();
 const service = new RunOverlayService(prisma);
 
 const userIds: string[] = [];

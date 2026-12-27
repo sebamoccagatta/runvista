@@ -1,8 +1,6 @@
-import 'dotenv/config';
-
 import assert from 'node:assert/strict';
 
-import { createPrismaClient } from '../src/db/prisma.js';
+import { openTestDatabase } from '../src/db/open-test-database.js';
 
 import {
   RunPokemonService,
@@ -10,24 +8,7 @@ import {
 } from '../src/modules/run-pokemon/run-pokemon.service.js';
 
 async function main() {
-  const databaseUrl = process.env.DATABASE_URL;
-
-  if (!databaseUrl) {
-    throw new Error('DATABASE_URL is required');
-  }
-
-  // Esta prueba crea y elimina registros reales.
-  // Permitimos ejecutarla solamente contra PostgreSQL local.
-  const url = new URL(databaseUrl);
-
-  if (
-    process.env.NODE_ENV === 'production' ||
-    !['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname)
-  ) {
-    throw new Error('This integration test requires a local PostgreSQL database');
-  }
-
-  const prisma = createPrismaClient(databaseUrl);
+  const prisma = await openTestDatabase();
   const service = new RunPokemonService(prisma);
 
   let userId: string | null = null;

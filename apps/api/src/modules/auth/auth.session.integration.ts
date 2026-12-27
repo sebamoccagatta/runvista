@@ -1,32 +1,12 @@
-import 'dotenv/config';
-
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-import { createPrismaClient } from '../../db/prisma.js';
+import { openTestDatabase } from '../../db/open-test-database.js';
 import { AuthSessionService } from './auth.session-service.js';
 import { hashSessionToken } from './auth.session.js';
 
 async function main(): Promise<void> {
-  const databaseUrl = process.env.DATABASE_URL;
-
-  if (!databaseUrl) {
-    throw new Error('DATABASE_URL is required');
-  }
-
-  const url = new URL(databaseUrl);
-
-  // Esta prueba crea y elimina registros.
-  // Solo permitimos ejecutarla contra el entorno local conocido.
-  if (
-    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
-    url.port !== '5434' ||
-    url.pathname !== '/runvista_adm'
-  ) {
-    throw new Error('Integration test requires local Runvista PostgreSQL');
-  }
-
-  const prisma = createPrismaClient(databaseUrl);
+  const prisma = await openTestDatabase();
   const sessionService = new AuthSessionService(prisma);
 
   let userId: string | undefined;
