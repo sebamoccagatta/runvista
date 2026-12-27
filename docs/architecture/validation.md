@@ -41,6 +41,8 @@ docker rm -f -v runvista-test-db
 
 Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec tsx tests/<archivo>`.
 
+`tests/run-write-concurrency.ts` prueba el candado por partida. No depende de esperas fijas para ordenar las operaciones: retiene el candado y lanza cada una cuando PostgreSQL muestra que la anterior ya está en la cola. Con la misma base, `pnpm exec tsx scripts/measure-write-timeouts.ts` repite las mediciones del [ADR 0009](../decisions/0009-candado-por-partida.md); tarda un minuto y no es una prueba.
+
 ## Entorno local con datos sintéticos
 
 Sirve para ensayar las etapas de B1 en adelante sin tocar producción. Usa la misma base descartable que las integraciones, con datos fijos.

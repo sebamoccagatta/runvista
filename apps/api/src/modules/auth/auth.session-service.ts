@@ -1,4 +1,5 @@
 import type { DatabaseClient } from '../../db/prisma.js';
+import { rejectWhenPoolIsBusy } from '../../db/write-transaction.js';
 import { generateSession, hashSessionToken, isValidSessionToken } from './auth.session.js';
 
 export interface SessionUser {
@@ -31,24 +32,27 @@ export class AuthSessionService {
       return null;
     }
 
-    const session = await this.prisma.session.findFirst({
-      where: {
-        tokenHash: hashSessionToken(token),
-        revokedAt: null,
-        expiresAt: {
-          gt: new Date(),
-        },
-      },
-      select: {
-        user: {
-          select: {
-            id: true,
-            displayName: true,
-            twitchId: true,
+    // Es la primera consulta de cada solicitud: si no hay conexión, todavía no se hizo nada.
+    const session = await rejectWhenPoolIsBusy(() =>
+      this.prisma.session.findFirst({
+        where: {
+          tokenHash: hashSessionToken(token),
+          revokedAt: null,
+          expiresAt: {
+            gt: new Date(),
           },
         },
-      },
-    });
+        select: {
+          user: {
+            select: {
+              id: true,
+              displayName: true,
+              twitchId: true,
+            },
+          },
+        },
+      }),
+    );
 
     return session?.user ?? null;
   }

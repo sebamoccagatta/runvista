@@ -1,6 +1,9 @@
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
+import { runWriteTransaction } from '../../db/write-transaction.js';
+
 import { requireRunAction } from '../runs/run-access.js';
+import { lockRun, writeToRun } from '../runs/run-write.js';
 
 import {
   generateInvitationToken,
@@ -38,13 +41,9 @@ export class RunCollaboratorService {
 
   /** Solo el dueño del run puede invitar. */
   async createInvitation(actorId: string, runId: string): Promise<CreateInvitationResult> {
-    return this.prisma.$transaction(async (tx) => {
-      const role = await requireRunAction(tx, actorId, runId, 'manageCollaborators');
+    const write = { actorId, runId, action: 'manageCollaborators' as const };
 
-      if (!role) {
-        return { status: 'RUN_NOT_FOUND' as const };
-      }
-
+    const result = await writeToRun(this.prisma, write, async (tx) => {
       const now = new Date();
 
       const [collaborators, pending] = await Promise.all([
@@ -76,6 +75,8 @@ export class RunCollaboratorService {
 
       return { status: 'CREATED' as const, token, invitation };
     });
+
+    return result ?? { status: 'RUN_NOT_FOUND' };
   }
 
   /** Colaboradores e invitaciones pendientes del run. Nunca devuelve los enlaces. */
@@ -115,42 +116,42 @@ export class RunCollaboratorService {
   }
 
   async revokeInvitation(actorId: string, runId: string, invitationId: string): Promise<boolean> {
-    const role = await requireRunAction(this.prisma, actorId, runId, 'manageCollaborators');
+    const write = { actorId, runId, action: 'manageCollaborators' as const };
 
-    if (!role) {
-      return false;
-    }
+    const result = await writeToRun(this.prisma, write, (tx) =>
+      tx.runInvitation.updateMany({
+        where: { id: invitationId, runId, usedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    );
 
-    const result = await this.prisma.runInvitation.updateMany({
-      where: { id: invitationId, runId, usedAt: null, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-
-    return result.count > 0;
+    return result !== null && result.count > 0;
   }
 
   /** El dueño quita a un colaborador de este run. Nunca puede quitarse a sí mismo. */
   async removeCollaborator(actorId: string, runId: string, userId: string): Promise<boolean> {
-    const role = await requireRunAction(this.prisma, actorId, runId, 'manageCollaborators');
+    const write = { actorId, runId, action: 'manageCollaborators' as const };
 
-    if (!role) {
-      return false;
-    }
+    const result = await writeToRun(this.prisma, write, (tx) =>
+      tx.runParticipant.deleteMany({ where: { runId, userId, role: 'PLAYER' } }),
+    );
 
-    const result = await this.prisma.runParticipant.deleteMany({
-      where: { runId, userId, role: 'PLAYER' },
-    });
-
-    return result.count > 0;
+    return result !== null && result.count > 0;
   }
 
   /** Un colaborador deja el run. El dueño no puede salir: su fila tiene rol OWNER. */
   async leave(actorId: string, runId: string): Promise<boolean> {
-    const result = await this.prisma.runParticipant.deleteMany({
-      where: { runId, userId: actorId, role: 'PLAYER' },
-    });
+    return runWriteTransaction(this.prisma, async (tx) => {
+      if (!(await lockRun(tx, runId))) {
+        return false;
+      }
 
-    return result.count > 0;
+      const result = await tx.runParticipant.deleteMany({
+        where: { runId, userId: actorId, role: 'PLAYER' },
+      });
+
+      return result.count > 0;
+    });
   }
 
   /** Qué run abre una invitación, sin gastarla. Inválida, vencida o usada: null. */
@@ -193,24 +194,38 @@ export class RunCollaboratorService {
     const tokenHash = hashInvitationToken(token);
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      return await runWriteTransaction(this.prisma, async (tx) => {
+        // Primera lectura, sin bloquear: solo para saber qué partida es.
+        const target = await tx.runInvitation.findUnique({
+          where: { tokenHash },
+          select: { runId: true },
+        });
+
+        // El orden es siempre partida y después invitación.
+        const run = target && (await lockRun(tx, target.runId));
+
+        if (!run) {
+          return { status: 'INVALID' as const };
+        }
+
+        // Pudo cancelarse, usarse o vencer durante la espera: se vuelve a comprobar.
         const now = new Date();
 
         const invitation = await tx.runInvitation.findFirst({
           where: { tokenHash, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
-          select: { id: true, runId: true, run: { select: { ownerId: true } } },
+          select: { id: true },
         });
 
         if (!invitation) {
           return { status: 'INVALID' as const };
         }
 
-        if (invitation.run.ownerId === actorId) {
+        if (run.ownerId === actorId) {
           return { status: 'ALREADY_MEMBER' as const };
         }
 
         const existing = await tx.runParticipant.findUnique({
-          where: { runId_userId: { runId: invitation.runId, userId: actorId } },
+          where: { runId_userId: { runId: run.id, userId: actorId } },
           select: { id: true },
         });
 
@@ -219,7 +234,7 @@ export class RunCollaboratorService {
         }
 
         const collaborators = await tx.runParticipant.count({
-          where: { runId: invitation.runId, role: 'PLAYER' },
+          where: { runId: run.id, role: 'PLAYER' },
         });
 
         if (collaborators >= MAX_COLLABORATORS) {
@@ -238,14 +253,14 @@ export class RunCollaboratorService {
         }
 
         await tx.runParticipant.create({
-          data: { runId: invitation.runId, userId: actorId, role: 'PLAYER' },
+          data: { runId: run.id, userId: actorId, role: 'PLAYER' },
         });
 
-        return { status: 'ACCEPTED' as const, runId: invitation.runId };
+        return { status: 'ACCEPTED' as const, runId: run.id };
       });
     } catch (error) {
-      // Dos invitaciones a la vez de la misma persona: la transacción se deshizo
-      // y el enlace no se gastó.
+      // Con el candado no debería ocurrir. Si otra versión de la API sumó a la persona sin
+      // tomarlo, la transacción se deshizo y el enlace no se gastó.
       if (isUniqueViolation(error)) {
         return { status: 'ALREADY_MEMBER' };
       }

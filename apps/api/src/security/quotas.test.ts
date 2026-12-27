@@ -64,7 +64,7 @@ describe('overlay quota', () => {
 
     const service = new RunOverlayService(
       prismaWith({
-        run: { findFirst: vi.fn().mockResolvedValue({ id: runId }) },
+        $queryRaw: vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId }]),
         runOverlay: { count: vi.fn().mockResolvedValue(existing), create },
       }),
     );
@@ -91,7 +91,7 @@ describe('pokemon quota', () => {
 
     const service = new RunPokemonService(
       prismaWith({
-        run: { findUnique: vi.fn().mockResolvedValue({ ownerId: actorId }) },
+        $queryRaw: vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId }]),
         runParticipant: { findUnique: vi.fn().mockResolvedValue(null) },
         runPokemon: { count: vi.fn().mockResolvedValue(existing), create },
       }),

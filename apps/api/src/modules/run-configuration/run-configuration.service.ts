@@ -1,5 +1,7 @@
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
+import { writeToRun } from '../runs/run-write.js';
+
 import {
   saveRunConfigurationSchema,
   type SaveRunConfigurationInput,
@@ -51,21 +53,7 @@ export class RunConfigurationService {
   async save(actorId: string, runId: string, input: SaveRunConfigurationInput) {
     const data = saveRunConfigurationSchema.parse(input);
 
-    return this.prisma.$transaction(async (tx) => {
-      const run = await tx.run.findFirst({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        select: {
-          id: true,
-        },
-      });
-
-      if (!run) {
-        return null;
-      }
-
+    return writeToRun(this.prisma, { actorId, runId, action: 'manageConfiguration' }, (tx) => {
       const levelCapIncrease = data.levelCapIncrease;
 
       return tx.runConfiguration.upsert({

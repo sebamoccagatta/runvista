@@ -5,6 +5,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
 
 import { requireRunAction } from '../runs/run-access.js';
+import { writeToRun } from '../runs/run-write.js';
 
 import {
   createRunPokemonSchema,
@@ -74,15 +75,10 @@ export class RunPokemonService {
 
   async create(actorId: string, runId: string, input: CreateRunPokemonInput) {
     const data = createRunPokemonSchema.parse(input);
+    const write = { actorId, runId, action: 'managePokemon' as const };
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const role = await requireRunAction(tx, actorId, runId, 'managePokemon');
-
-        if (!role) {
-          return { found: false as const };
-        }
-
+      const result = await writeToRun(this.prisma, write, async (tx) => {
         const existing = await tx.runPokemon.count({ where: { runId } });
 
         if (existing >= QUOTAS.pokemonPerRun) {
@@ -112,6 +108,8 @@ export class RunPokemonService {
           pokemon,
         };
       });
+
+      return result ?? { found: false as const };
     } catch (error) {
       if (data.status === 'TEAM' && isPrismaError(error, 'P2002')) {
         throw new TeamSlotOccupiedError();
@@ -123,15 +121,10 @@ export class RunPokemonService {
 
   async update(actorId: string, runId: string, pokemonId: string, input: UpdateRunPokemonInput) {
     const data = updateRunPokemonSchema.parse(input);
+    const write = { actorId, runId, action: 'managePokemon' as const };
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const role = await requireRunAction(tx, actorId, runId, 'managePokemon');
-
-        if (!role) {
-          return { found: false as const };
-        }
-
+      const result = await writeToRun(this.prisma, write, async (tx) => {
         const existing = await tx.runPokemon.findFirst({
           where: {
             id: pokemonId,
@@ -211,6 +204,8 @@ export class RunPokemonService {
           pokemon,
         };
       });
+
+      return result ?? { found: false as const };
     } catch (error) {
       if (isPrismaError(error, 'P2025')) {
         return { found: false as const };
@@ -222,15 +217,10 @@ export class RunPokemonService {
 
   async move(actorId: string, runId: string, pokemonId: string, input: MoveRunPokemonInput) {
     const data = moveRunPokemonSchema.parse(input);
+    const write = { actorId, runId, action: 'managePokemon' as const };
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const role = await requireRunAction(tx, actorId, runId, 'managePokemon');
-
-        if (!role) {
-          return { found: false as const };
-        }
-
+      const result = await writeToRun(this.prisma, write, async (tx) => {
         const existing = await tx.runPokemon.findFirst({
           where: {
             id: pokemonId,
@@ -259,6 +249,8 @@ export class RunPokemonService {
           pokemon,
         };
       });
+
+      return result ?? { found: false as const };
     } catch (error) {
       if (data.status === 'TEAM' && isPrismaError(error, 'P2002')) {
         throw new TeamSlotOccupiedError();

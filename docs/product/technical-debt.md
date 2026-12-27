@@ -161,12 +161,12 @@ También hay que reconsiderarlos si aparece una vía de explotación aplicable. 
 
 ### H-08. Cuotas superables por concurrencia
 
-- **Descripción:** las cuotas y el tope de colaboradores se cuentan y después se inserta, sin bloqueo.
-- **Evidencia:** con solicitudes simultáneas se llegó a 28 partidas sobre 25 y a 13 colaboradores sobre 10.
+- **Descripción:** las cuotas y el tope de colaboradores se contaban y después se insertaba, sin bloqueo. Desde B1.2 los topes por partida (Pokémon, overlays, colaboradores e invitaciones) se cuentan con el [candado](../decisions/0009-candado-por-partida.md) tomado y son exactos. **Queda** el de partidas por persona, que no tiene fila que bloquear.
+- **Evidencia:** antes del candado, con solicitudes simultáneas se llegó a 28 partidas sobre 25 y a 13 colaboradores sobre 10.
 - **Confirmación:** reproducido.
-- **Impacto:** se supera el tope por poco. La decisión 0005 acepta ese desvío para las cuotas por usuario, pero no menciona a los colaboradores.
+- **Impacto:** una persona supera su tope de partidas por poco. La decisión 0005 acepta ese desvío.
 - **Severidad:** baja. **Prioridad propuesta:** baja.
-- **Resolver cuando:** haya abuso, o el tope de colaboradores deba ser exacto.
+- **Resolver cuando:** haya abuso.
 - **Referencias:** [run.service.ts](../../apps/api/src/modules/runs/run.service.ts), [run-collaborator.service.ts](../../apps/api/src/modules/run-collaborators/run-collaborator.service.ts), [0005](../decisions/0005-limites-de-abuso-y-disponibilidad.md).
 
 ### H-09. Listado limitado a 50 partidas

@@ -7,6 +7,8 @@ export interface CorsOptions {
 
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE';
 const ALLOWED_HEADERS = 'Content-Type';
+// Sin esto, el navegador no deja que el frontend lea cuánto esperar tras un 429 o un 503.
+const EXPOSED_HEADERS = 'Retry-After';
 const PREFLIGHT_MAX_AGE_SECONDS = 600;
 
 /**
@@ -36,6 +38,7 @@ export function createCorsHook({ allowedOrigins }: CorsOptions) {
     if (isAllowed) {
       reply.raw.setHeader('Access-Control-Allow-Origin', origin);
       reply.raw.setHeader('Access-Control-Allow-Credentials', 'true');
+      reply.raw.setHeader('Access-Control-Expose-Headers', EXPOSED_HEADERS);
     }
 
     const isPreflight =

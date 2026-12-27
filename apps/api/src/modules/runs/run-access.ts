@@ -49,10 +49,15 @@ export async function findRunRole(
     select: { ownerId: true },
   });
 
-  if (!run) {
-    return null;
-  }
+  return run ? resolveRunRole(client, actorId, { id: runId, ownerId: run.ownerId }) : null;
+}
 
+/** Igual que `findRunRole`, para quien ya leyó la partida (por ejemplo, con el candado). */
+export async function resolveRunRole(
+  client: Pick<PrismaClient, 'runParticipant'>,
+  actorId: string,
+  run: { id: string; ownerId: string },
+): Promise<RunRole | null> {
   if (run.ownerId === actorId) {
     return 'OWNER';
   }
@@ -60,7 +65,7 @@ export async function findRunRole(
   const participant = await client.runParticipant.findUnique({
     where: {
       runId_userId: {
-        runId,
+        runId: run.id,
         userId: actorId,
       },
     },

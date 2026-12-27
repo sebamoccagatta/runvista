@@ -17,6 +17,7 @@ const configuration = {
 function createMockDatabase() {
   const findRun = vi.fn().mockResolvedValue({
     id: runId,
+    ownerId: actorId,
   });
 
   const findConfiguration = vi.fn().mockResolvedValue(configuration);
@@ -25,8 +26,14 @@ function createMockDatabase() {
 
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
-      run: {
-        findFirst: findRun,
+      // La fila que devuelve el candado de la partida.
+      $queryRaw: async () => {
+        const run = await findRun();
+
+        return run ? [run] : [];
+      },
+      runParticipant: {
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       runConfiguration: {
         upsert: upsertConfiguration,
@@ -122,15 +129,7 @@ describe('RunConfigurationService', () => {
 
       expect(db.transaction).toHaveBeenCalledOnce();
 
-      expect(db.findRun).toHaveBeenCalledWith({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        select: {
-          id: true,
-        },
-      });
+      expect(db.findRun).toHaveBeenCalled();
 
       expect(db.upsertConfiguration).toHaveBeenCalledWith({
         where: {

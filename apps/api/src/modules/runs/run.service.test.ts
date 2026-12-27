@@ -23,13 +23,15 @@ function createMockDatabase() {
   const findMany = vi.fn().mockResolvedValue([]);
   const findUnique = vi.fn().mockResolvedValue({ ownerId: actorId });
   const findParticipant = vi.fn().mockResolvedValue(null);
-  const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+  const updateRun = vi.fn().mockResolvedValue({ id: runId, title: 'Nuevo nombre' });
+  const lockRun = vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId }]);
   const deleteMany = vi.fn().mockResolvedValue({ count: 0 });
 
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
-      run: { create: createRun, count: vi.fn().mockResolvedValue(0) },
-      runParticipant: { create: createParticipant },
+      $queryRaw: lockRun,
+      run: { create: createRun, count: vi.fn().mockResolvedValue(0), update: updateRun },
+      runParticipant: { create: createParticipant, findUnique: findParticipant },
     }),
   );
 
@@ -37,7 +39,6 @@ function createMockDatabase() {
     run: {
       findMany,
       findUnique,
-      updateMany,
       deleteMany,
     },
     runParticipant: {
@@ -53,7 +54,8 @@ function createMockDatabase() {
     findMany,
     findUnique,
     findParticipant,
-    updateMany,
+    updateRun,
+    lockRun,
     deleteMany,
     transaction,
   };
@@ -240,64 +242,52 @@ describe('RunService', () => {
   });
 
   describe('update', () => {
-    it('updates a run using an ownership filter', async () => {
+    it('updates an owned run and tells the owner they are the owner', async () => {
       const db = createMockDatabase();
-
-      db.updateMany.mockResolvedValue({ count: 1 });
-      // Primero el chequeo de acceso y después la lectura del run actualizado.
-      db.findUnique.mockResolvedValueOnce({ ownerId: actorId }).mockResolvedValueOnce({
-        id: runId,
-        title: 'Nuevo nombre',
-      });
 
       const result = await db.service.update(actorId, runId, {
         title: 'Nuevo nombre',
       });
 
-      expect(db.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        data: {
-          title: 'Nuevo nombre',
-        },
+      expect(db.updateRun).toHaveBeenCalledWith({
+        where: { id: runId },
+        data: { title: 'Nuevo nombre' },
+        select: expect.any(Object),
       });
 
-      expect(result).toMatchObject({
-        title: 'Nuevo nombre',
-      });
+      expect(result).toMatchObject({ title: 'Nuevo nombre', role: 'OWNER' });
     });
 
     it('allows clearing the description', async () => {
       const db = createMockDatabase();
 
-      db.updateMany.mockResolvedValue({ count: 1 });
-
       await db.service.update(actorId, runId, {
         description: null,
       });
 
-      expect(db.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: runId,
-          ownerId: actorId,
-        },
-        data: {
-          description: null,
-        },
+      expect(db.updateRun).toHaveBeenCalledWith({
+        where: { id: runId },
+        data: { description: null },
+        select: expect.any(Object),
       });
     });
 
-    it('returns null if the update affects no records', async () => {
+    it.each([
+      ['does not exist', [], null],
+      ['belongs to someone else', [{ id: runId, ownerId: 'another-user' }], null],
+      [
+        'is only shared with the actor',
+        [{ id: runId, ownerId: 'another-user' }],
+        { role: 'PLAYER' },
+      ],
+    ])('returns null without writing when the run %s', async (_case, locked, participant) => {
       const db = createMockDatabase();
 
-      const result = await db.service.update(actorId, runId, {
-        status: 'ACTIVE',
-      });
+      db.lockRun.mockResolvedValue(locked);
+      db.findParticipant.mockResolvedValue(participant);
 
-      expect(result).toBeNull();
-      expect(db.findUnique).not.toHaveBeenCalled();
+      expect(await db.service.update(actorId, runId, { status: 'ACTIVE' })).toBeNull();
+      expect(db.updateRun).not.toHaveBeenCalled();
     });
 
     it('rejects changes to ownerId', async () => {
@@ -309,7 +299,7 @@ describe('RunService', () => {
         } as never),
       ).rejects.toThrow();
 
-      expect(db.updateMany).not.toHaveBeenCalled();
+      expect(db.updateRun).not.toHaveBeenCalled();
     });
   });
 
