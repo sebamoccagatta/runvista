@@ -306,6 +306,7 @@ interface Cursor {
 interface PlanNode {
   'Node Type': string;
   'Index Name'?: string;
+  'Actual Rows': number;
   Plans?: PlanNode[];
 }
 
@@ -313,7 +314,32 @@ function flatten(node: PlanNode): PlanNode[] {
   return [node, ...(node.Plans ?? []).flatMap(flatten)];
 }
 
+/** Lo que cada consulta del historial necesita. El orden de las columnas es parte del contrato. */
+const HISTORY_INDEXES = {
+  RunEvent_runId_sequence_idx: '("runId", sequence DESC)',
+  RunEvent_runId_type_sequence_idx: '("runId", type, sequence DESC)',
+  RunEvent_pokemonId_sequence_idx: '("pokemonId", sequence DESC)',
+  RunEvent_parentId_idx: '("parentId")',
+  RunEvent_sequence_key: '(sequence)',
+};
+
+/** Hasta acá, filtrar con un índice y ordenar en memoria es tan bueno como leer ya ordenado. */
+const SMALL_SET = 200;
+
 async function checkIndexes(ownerId: string) {
+  // 1. Definición: no depende de los datos ni del optimizador.
+  const definitions = await prisma.$queryRaw<{ name: string; definition: string }[]>`
+    SELECT "indexname"::text AS "name", "indexdef" AS "definition" FROM "pg_indexes"
+    WHERE "schemaname" = 'public' AND "tablename" = 'RunEvent'
+  `;
+
+  for (const [name, columns] of Object.entries(HISTORY_INDEXES)) {
+    const found = definitions.find((index) => index.name === name);
+    assert(found?.definition.endsWith(`USING btree ${columns}`), `${name}: ${found?.definition}`);
+  }
+
+  console.log('✓ The history indexes exist with the expected columns and order');
+
   const run = await prisma.run.create({ data: { title: 'Large history', ownerId } });
   const other = await prisma.run.create({ data: { title: 'Another run', ownerId } });
   const small = await prisma.run.create({ data: { title: 'Small history', ownerId } });
@@ -322,10 +348,11 @@ async function checkIndexes(ownerId: string) {
   await rolledBack(async (tx) => {
     // 20.000 por partida, intercalados. Uno de cada mil es del tipo y del Pokémon buscados.
     await tx.$executeRaw`
-      INSERT INTO "RunEvent" ("id", "runId", "type", "pokemonId")
+      INSERT INTO "RunEvent" ("id", "runId", "type", "pokemonId", "voidedAt")
       SELECT gen_random_uuid(), r."id",
         CASE WHEN n % 1000 = 0 THEN 'DIED' ELSE 'BADGE_OBTAINED' END,
-        CASE WHEN n % 1000 = 0 AND r."id" = ${run.id}::uuid THEN ${pokemon.id}::uuid END
+        CASE WHEN n % 1000 = 0 AND r."id" = ${run.id}::uuid THEN ${pokemon.id}::uuid END,
+        CASE WHEN n % 5000 = 0 THEN now() END
       FROM generate_series(1, 20000) n
       CROSS JOIN (VALUES (${run.id}::uuid), (${other.id}::uuid)) AS r("id")
       ORDER BY n
@@ -336,53 +363,158 @@ async function checkIndexes(ownerId: string) {
     `;
     await tx.$executeRaw`ANALYZE "RunEvent"`;
 
-    const [middle] = await tx.$queryRaw<{ cursor: bigint }[]>`
-      SELECT (min("sequence") + max("sequence")) / 2 AS "cursor" FROM "RunEvent"
-      WHERE "runId" = ${run.id}::uuid
+    // 2. Resultados y paginación, contra las mismas filas filtradas y ordenadas acá.
+    const rows = await tx.$queryRaw<
+      { sequence: bigint; runId: string; type: string; pokemonId: string | null; voided: boolean }[]
+    >`
+      SELECT "sequence", "runId"::text, "type", "pokemonId"::text, "voidedAt" IS NOT NULL AS "voided"
+      FROM "RunEvent"
     `;
+    const current = rows
+      .filter((row) => !row.voided)
+      .sort((a, b) => (a.sequence > b.sequence ? -1 : 1));
 
-    assert(middle);
+    const filters = {
+      page: {
+        where: Prisma.sql`"runId" = ${run.id}::uuid AND "voidedAt" IS NULL`,
+        matches: (row: (typeof rows)[number]) => row.runId === run.id,
+        size: 5_000,
+        total: 19_996,
+      },
+      smallRun: {
+        where: Prisma.sql`"runId" = ${small.id}::uuid AND "voidedAt" IS NULL`,
+        matches: (row: (typeof rows)[number]) => row.runId === small.id,
+        size: 50,
+        total: 200,
+      },
+      type: {
+        where: Prisma.sql`"runId" = ${run.id}::uuid AND "type" = 'DIED' AND "voidedAt" IS NULL`,
+        matches: (row: (typeof rows)[number]) => row.runId === run.id && row.type === 'DIED',
+        size: 7,
+        total: 16,
+      },
+      pokemon: {
+        where: Prisma.sql`"pokemonId" = ${pokemon.id}::uuid AND "type" IN ('DIED', 'REVIVED')
+          AND "voidedAt" IS NULL`,
+        matches: (row: (typeof rows)[number]) => row.pokemonId === pokemon.id,
+        size: 7,
+        total: 16,
+      },
+    };
 
-    // Con pocas partidas enormes, recorrer la secuencia completa también es barato.
-    const expected: Record<string, string[]> = {
+    for (const [name, { where, matches, size, total }] of Object.entries(filters)) {
+      const expected = current.filter(matches).map((row) => row.sequence);
+      const paged: bigint[] = [];
+      let cursor = 9_223_372_036_854_775_807n;
+
+      for (;;) {
+        const page = await tx.$queryRaw<{ sequence: bigint }[]>`
+          SELECT "sequence" FROM "RunEvent" WHERE ${where} AND "sequence" < ${cursor}
+          ORDER BY "sequence" DESC LIMIT ${size}
+        `;
+
+        if (page.length === 0) break;
+        paged.push(...page.map((row) => row.sequence));
+        cursor = paged.at(-1)!;
+      }
+
+      assert.equal(expected.length, total, name);
+      assert.deepEqual(paged, expected, name);
+    }
+
+    console.log('✓ Paging returns every current event once, from newest to oldest');
+
+    const middle = current.filter(filters.page.matches)[10_000]!.sequence;
+
+    const plan = async (name: keyof typeof filters) => {
+      const cursor =
+        name === 'page' || name === 'type' ? Prisma.sql`AND "sequence" < ${middle}` : Prisma.empty;
+      const [result] = await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: PlanNode }] }[]>`
+        EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM "RunEvent" WHERE ${filters[name].where} ${cursor}
+        ORDER BY "sequence" DESC LIMIT 50
+      `;
+      assert(result);
+
+      const nodes = flatten(result['QUERY PLAN'][0].Plan);
+
+      return {
+        nodes,
+        types: nodes.map((node) => node['Node Type']),
+        indexes: nodes.flatMap((node) => node['Index Name'] ?? []),
+      };
+    };
+
+    // 3. Elección natural: con la configuración de fábrica, PostgreSQL puede preferir más de un
+    // plan, y la muestra al azar de ANALYZE inclina la balanza. Se acepta cualquiera que llegue a
+    // las filas por un índice que ya filtra, y que ordene, si ordena, solo un conjunto chico.
+    const reasonable: Record<keyof typeof filters, string[]> = {
+      // Con pocas partidas enormes, recorrer la secuencia completa también es barato.
       page: ['RunEvent_runId_sequence_idx', 'RunEvent_sequence_key'],
       smallRun: ['RunEvent_runId_sequence_idx'],
       type: ['RunEvent_runId_type_sequence_idx'],
       pokemon: ['RunEvent_pokemonId_sequence_idx'],
     };
-    const queries = {
-      smallRun: Prisma.sql`"runId" = ${small.id}::uuid AND "voidedAt" IS NULL`,
-      page: Prisma.sql`"runId" = ${run.id}::uuid AND "sequence" < ${middle.cursor}
-        AND "voidedAt" IS NULL`,
-      type: Prisma.sql`"runId" = ${run.id}::uuid AND "type" = 'DIED'
-        AND "sequence" < ${middle.cursor} AND "voidedAt" IS NULL`,
-      pokemon: Prisma.sql`"pokemonId" = ${pokemon.id}::uuid AND "type" IN ('DIED', 'REVIVED')
-        AND "voidedAt" IS NULL`,
+
+    const assertReasonable = async (name: keyof typeof filters) => {
+      const { nodes, types, indexes } = await plan(name);
+      const shape = `${name}: ${types.join(' < ')} (${indexes.join()})`;
+
+      assert(!types.includes('Seq Scan'), shape);
+      assert(indexes.length > 0 && indexes.every((i) => reasonable[name].includes(i)), shape);
+
+      for (const node of nodes.filter((item) => item['Node Type'].endsWith('Sort'))) {
+        const sorted = node.Plans?.[0]?.['Actual Rows'] ?? Infinity;
+        assert(sorted <= SMALL_SET, `${shape} sorts ${sorted} rows`);
+      }
+
+      return shape;
     };
 
-    for (const [name, where] of Object.entries(queries)) {
-      const [result] = await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: PlanNode }] }[]>`
-        EXPLAIN (FORMAT JSON) SELECT * FROM "RunEvent" WHERE ${where}
-        ORDER BY "sequence" DESC LIMIT 50
-      `;
-
-      assert(result);
-
-      const nodes = flatten(result['QUERY PLAN'][0].Plan);
-      const types = nodes.map((node) => node['Node Type']);
-
-      assert(!types.includes('Seq Scan') && !types.includes('Sort'), `${name}: ${types.join()}`);
-
-      const indexes = nodes.flatMap((node) => node['Index Name'] ?? []);
-
-      assert(
-        indexes.length > 0 && indexes.every((index) => expected[name]?.includes(index)),
-        `${name}: ${indexes.join()}`,
-      );
+    for (const name of ['page', 'smallRun', 'type', 'pokemon'] as const) {
+      console.log(`  ${await assertReasonable(name)}`);
     }
-  });
 
-  console.log('✓ With 20,000 events per run, paging and filtering use an index and do not sort');
+    console.log('✓ Left alone, PostgreSQL reads the history through an index that filters');
+
+    // 4. Capacidad: cada índice alcanza por sí solo para filtrar y entregar las filas ya ordenadas.
+    // No es lo que PostgreSQL elige: se desaconsejan los otros caminos para que la respuesta no
+    // dependa de costos parecidos. Vale solo en esta transacción, que se deshace.
+    await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+    await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
+    await tx.$executeRaw`SET LOCAL enable_sort = off`;
+
+    const usable = {
+      smallRun: 'RunEvent_runId_sequence_idx',
+      type: 'RunEvent_runId_type_sequence_idx',
+      pokemon: 'RunEvent_pokemonId_sequence_idx',
+    } as const;
+
+    const assertUsable = async (name: keyof typeof usable) => {
+      const { types, indexes } = await plan(name);
+
+      assert.deepEqual([types, indexes], [['Limit', 'Index Scan'], [usable[name]]], name);
+    };
+
+    for (const name of ['smallRun', 'type', 'pokemon'] as const) await assertUsable(name);
+
+    console.log('✓ Each history index can filter and return the rows already in order');
+
+    // 5. Control: sin el índice, las dos comprobaciones anteriores tienen que fallar.
+    for (const name of ['type', 'pokemon', 'smallRun'] as const) {
+      await tx.$executeRawUnsafe(`DROP INDEX "${usable[name]}"`);
+      await assert.rejects(assertUsable(name), assert.AssertionError, `${name} without its index`);
+    }
+
+    await tx.$executeRaw`SET LOCAL enable_seqscan = on`;
+    await tx.$executeRaw`SET LOCAL enable_bitmapscan = on`;
+    await tx.$executeRaw`SET LOCAL enable_sort = on`;
+
+    for (const name of ['type', 'pokemon', 'smallRun'] as const) {
+      await assert.rejects(assertReasonable(name), assert.AssertionError, `${name} went unnoticed`);
+    }
+
+    console.log('✓ Losing any of those indexes is detected');
+  });
 }
 
 async function main() {

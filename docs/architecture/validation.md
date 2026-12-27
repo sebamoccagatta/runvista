@@ -43,6 +43,8 @@ Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec 
 
 `tests/run-write-concurrency.ts` prueba el candado por partida. No depende de esperas fijas para ordenar las operaciones: retiene el candado y lanza cada una cuando PostgreSQL muestra que la anterior ya está en la cola. Con la misma base, `pnpm exec tsx scripts/measure-write-timeouts.ts` repite las mediciones del [ADR 0009](../decisions/0009-candado-por-partida.md); tarda un minuto y no es una prueba.
 
+`tests/mvp-schema.ts` separa cuatro garantías sobre los índices del historial: que existan con sus columnas, que paginar devuelva lo correcto, que PostgreSQL elija un plan razonable con su configuración normal, y que cada índice alcance por sí solo. Esta última desaconseja los otros caminos con `SET LOCAL`, dentro de una transacción que se deshace. Al final elimina cada índice y exige que las dos últimas fallen. Es una corrección de estabilidad de B1.1: antes rechazaba cualquier ordenamiento, y `ANALYZE` estima con una muestra al azar.
+
 ## Entorno local con datos sintéticos
 
 Sirve para ensayar las etapas de B1 en adelante sin tocar producción. Usa la misma base descartable que las integraciones, con datos fijos.

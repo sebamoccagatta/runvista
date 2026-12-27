@@ -134,12 +134,12 @@ Al eliminar un Pokémon, `ON DELETE SET NULL ("pokemonId")` vacía solo esa colu
 
 Ajustes respecto de la propuesta:
 
-| Ajuste                                                      | Motivo                                                                                                                                                                              |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Los índices por tipo y por Pokémon incluyen `sequence`      | Sin ella, filtrar obliga a ordenar en cada página. Con 20.000 acontecimientos, las consultas usan el índice y no ordenan **[C]**                                                    |
-| `parentId` es una clave foránea, con índice                 | Anular un hecho busca sus excepciones. La clave impide que apunte a algo inexistente                                                                                                |
-| `parentId` y `pokemonId` usan claves compuestas con `runId` | Con claves simples, un hecho podía apuntar a otra partida, y por `parentId` eso impedía eliminarla **[C]**. Requieren un índice único `(runId, id)` en `RunEvent` y en `RunPokemon` |
-| `data` no tiene tope de tamaño en la base                   | Un `RULES_CHANGED` con 20 reglas propias de 200 caracteres supera los 2 KB propuestos: el tope bloquearía un cambio legítimo. Se define con T-1                                     |
+| Ajuste                                                      | Motivo                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Los índices por tipo y por Pokémon incluyen `sequence`      | Sin ella, filtrar obliga a ordenar en cada página. Con 20.000 acontecimientos, cada índice alcanza para filtrar y entregar las filas en orden. Para conjuntos chicos, PostgreSQL a veces prefiere filtrar con él y ordenar en memoria **[C]** |
+| `parentId` es una clave foránea, con índice                 | Anular un hecho busca sus excepciones. La clave impide que apunte a algo inexistente                                                                                                                                                          |
+| `parentId` y `pokemonId` usan claves compuestas con `runId` | Con claves simples, un hecho podía apuntar a otra partida, y por `parentId` eso impedía eliminarla **[C]**. Requieren un índice único `(runId, id)` en `RunEvent` y en `RunPokemon`                                                           |
+| `data` no tiene tope de tamaño en la base                   | Un `RULES_CHANGED` con 20 reglas propias de 200 caracteres supera los 2 KB propuestos: el tope bloquearía un cambio legítimo. Se define con T-1                                                                                               |
 
 ### Por qué no se amplían los enums
 
