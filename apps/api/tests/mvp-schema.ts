@@ -225,7 +225,8 @@ async function checkSequence(ownerId: string) {
     prisma.$executeRaw`UPDATE "RunEvent" SET "sequence" = 1 WHERE "runId" = ${run.id}::uuid`,
     /can only be updated to DEFAULT/,
   );
-  console.log('✓ Nobody can choose or change a sequence value');
+  // `SET sequence = DEFAULT` sí se admite: eso lo impiden los permisos (tests/write-permissions.ts).
+  console.log('✓ An update cannot choose a sequence value');
 }
 
 async function checkSequenceValues(ownerId: string) {

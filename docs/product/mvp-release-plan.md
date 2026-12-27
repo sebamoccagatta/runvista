@@ -1,6 +1,6 @@
 # MVP Pokémon: plan de implementación y lanzamiento
 
-Fecha: 2026-12-27. B0 está integrado en `release/pokemon-mvp`. B1 está en curso: B1.1 (modelo de datos y E-1) y B1.2 (candado, autorización y tiempos de espera) están integrados, y B1.3 (historial, solo lectura y T-1) espera revisión. Falta B1.4. B2 es el candidato para activar `historyComplete`, si se comprueba que todas las operaciones registran sus hechos.
+Fecha: 2026-12-27. B0 está integrado en `release/pokemon-mvp`. B1 está en curso: B1.1 (modelo de datos y E-1), B1.2 (candado, autorización y tiempos de espera) y B1.3 (historial, solo lectura y T-1) están integrados, y B1.4 (pausa y recuperación) espera revisión. B2 es el candidato para activar `historyComplete`, si se comprueba que todas las operaciones registran sus hechos.
 
 **Aprobado (D-17):** rama de integración, bloques por PR, validación en local y en GitHub Actions, un único PR final hacia `main` y publicación del MVP completo. **No hay staging en la nube** ni se crea infraestructura: ni proyectos de Neon, servicios de Northflank, sitios de Netlify, dominios ni aplicaciones de Twitch.
 
@@ -240,7 +240,7 @@ Sigue el patrón expandir → desplegar → contraer de [despliegue distribuido]
 2. **Desplegar:** API y después web.
 3. **Contraer, en otra versión:** quitar `status` y `teamSlot` del registro, y los valores derivados de estado y modalidad.
 
-Los bloques pueden agregar migraciones a la rama. Antes del lanzamiento se ensaya la secuencia completa en local (E-1). Las tablas nuevas necesitan permisos para el rol `runvista_api`; la secuencia de `RunEvent`, no. Las migraciones usan siempre la conexión directa, nunca el pooler.
+Los bloques pueden agregar migraciones a la rama. Antes del lanzamiento se ensaya la secuencia completa en local (E-1). Después de cada migración se ejecuta `restore-writes.sql`, que fija y comprueba los permisos de `runvista_api`; una tabla nueva se agrega antes a la [matriz](../decisions/0011-pausa-y-recuperacion.md#permisos). Las migraciones usan siempre la conexión directa, nunca el pooler.
 
 ## Lanzamiento
 
@@ -248,7 +248,7 @@ El problema a resolver es el orden. Netlify y Northflank despliegan `main` al mi
 
 1. **Preparar.** Todos los escenarios aprobados sobre el commit exacto que se va a integrar, rama al día con `main` y los tres checks en verde. Sin PR urgentes abiertos. Permisos efectivos y membresías de `runvista_api` comprobados en Neon: si hereda escritura, la pausa no protege y hay que corregirlo antes. Horario sin transmisiones conocidas.
 2. **Respaldar.** Backup lógico y branch `pre-pokemon-mvp` en el proyecto de Neon que ya existe. Es el procedimiento habitual antes de migrar, no un entorno nuevo.
-3. **Migrar.** Aplicar en producción con el rol dueño y la conexión directa. Comprobar los permisos sobre las tablas nuevas. La API actual sigue en servicio. Comprobar una partida y un overlay.
+3. **Migrar.** Aplicar en producción con el rol dueño y la conexión directa. Ejecutar `restore-writes.sql` y `verify-normal.sql`: sin eso, la API podría reescribir el historial. La API actual sigue en servicio. Comprobar una partida y un overlay.
 4. **Retener la web.** Bloquear la publicación automática en Netlify, de modo que compile pero no publique. Si el plan no lo permite, detener sus builds hasta el paso 7 (T-11).
 5. **Integrar** el PR final en `main` con squash. Northflank despliega la API.
 6. **Comprobar la API** con la web **anterior** todavía publicada: login, equipo, medallas y un OBS abierto desde antes. Desde el paso 5, volver a la API anterior exige siempre pausar las escrituras.
@@ -271,17 +271,28 @@ Una migración aditiva **no** hace segura la vuelta a la API anterior: ese códi
 **Volver a la API anterior**
 
 1. Publicar en Netlify la web anterior. La nueva enviaría campos que la API vieja rechaza.
-2. Dejar terminar las publicaciones pendientes del equipo, si la API responde. Ejecutar con el rol dueño el script que quita a `runvista_api` los permisos de escritura del dominio y esperar a que cierren las transacciones en curso.
-3. Verificar los permisos **efectivos** y que una escritura falla. Recién entonces desplegar en Northflank el build anterior, con el despliegue automático detenido.
-4. Comprobar login, lectura y un OBS abierto. Los elementos nuevos no se ven; equipo y medallas sí. Avisar que la edición está pausada: la web anterior muestra un error genérico.
-5. Corregir en una rama `fix/...` desde `main`, con PR y los tres checks.
-6. Desplegar la API corregida, devolver los permisos con el script inverso, comprobarlos y publicar la web nueva. Volver a publicar el equipo de las partidas cuya publicación quedó pendiente. Si la corrección incluye una migración, repetir el script de pausa después de aplicarla y antes de reanudar.
+2. Si la API responde, activar `RUN_WRITES_PAUSED` para que la persona vea el motivo.
+3. Decidir sobre las publicaciones: suspenderlas (por defecto) o, si los equipos guardados son confiables, `publishing = keep`. El reinicio del paso 2 ya perdió los reintentos: con `keep`, ejecutar `node dist/reconcile-teams.js` después del paso 4.
+4. Ejecutar `pause-writes.sql` y después `confirm-pause.sql` con el rol dueño ([comandos](../architecture/deployment-distributed.md#pausa-de-escrituras)). **Sin `PAUSE EFFECTIVE` no se sigue.** Si informa `NOT PAUSED`, detener la API y repetir. Si informa transacciones de otros roles, es **obligatorio** revisarlas antes de volver atrás: el script no las espera y podrían escribir.
+5. Desplegar en Northflank el build anterior, con el despliegue automático detenido.
+6. Comprobar login, lectura, un OBS abierto y que una escritura falla. Los elementos nuevos no se ven; equipo y medallas sí. Avisar que la edición está pausada: la web anterior muestra un error genérico.
+
+**Volver a la versión corregida**
+
+1. Corregir en una rama `fix/...` desde `main`, con PR y los tres checks.
+2. Si la corrección incluye una migración, aplicarla y repetir los scripts de pausa y confirmación.
+3. Desplegar la API corregida con `RUN_WRITES_PAUSED=true` y comprobar que no queda ninguna instancia de la anterior.
+4. Ejecutar `restore-writes.sql`, que exige declarar que la API anterior está detenida, y después `verify-normal.sql`. PostgreSQL no puede saber qué versión corre: [qué queda a cargo de quien opera](../decisions/0011-pausa-y-recuperacion.md#orden-de-recuperación).
+5. Ejecutar `node dist/reconcile-teams.js` para publicar los equipos atrasados. Tiene que responder `Reconciliation complete`; si no, resolver los que informa y repetir.
+6. Desplegar con `RUN_WRITES_PAUSED=false` y publicar la web nueva. El reinicio hace que los overlays abiertos se actualicen.
 
 Con las escrituras pausadas no se modifican partidas finalizadas, reglas, acontecimientos ni diseños, así que no hay nada que reconciliar al volver. Las excepciones son las operaciones de seguridad y eliminar una partida, que siguen disponibles.
 
 **No hay vuelta atrás sin pausa**, tampoco si parece no haber datos del MVP ([motivo](../architecture/pokemon-mvp.md#vuelta-atrás-de-la-api)).
 
 **Costo aceptado:** durante una vuelta atrás nadie puede registrar en su partida. Es preferible a perder o falsear historial, y la transmisión sigue mostrando el último equipo.
+
+**En B10** hay que integrar `verify-normal.sql` al procedimiento de migraciones de producción: hoy es un paso manual obligatorio.
 
 **Antes de B10 hay que ensayar la pausa y la vuelta atrás en local** (E-5 y E-6), con OBS abierto, una partida finalizada, reglas activas y diseños con elementos nuevos.
 

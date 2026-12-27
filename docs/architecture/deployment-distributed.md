@@ -66,18 +66,19 @@ llegan al build salvo que se marquen como build arguments: dejarlas solo en runt
 
 ### Variables de runtime
 
-| Variable               | Valor                                                               | Secreto |
-| ---------------------- | ------------------------------------------------------------------- | ------- |
-| `NODE_ENV`             | `production`                                                        | No      |
-| `HOST`                 | `0.0.0.0`                                                           | No      |
-| `PORT`                 | `3211`                                                              | No      |
-| `FRONTEND_ORIGIN`      | `https://runvista.sebamoccagatta.com`                               | No      |
-| `TWITCH_REDIRECT_URI`  | `https://api.runvista.sebamoccagatta.com/api/auth/twitch/callback`  | No      |
-| `TRUST_PROXY`          | `1` (confirmar con [la verificación](#verificación-de-trust_proxy)) | No      |
-| `DATABASE_URL`         | URL **pooled** de Neon con el rol `runvista_api`                    | **Sí**  |
-| `TWITCH_CLIENT_ID`     | Client ID de la app de Twitch                                       | Sí      |
-| `TWITCH_CLIENT_SECRET` | Client secret de la app de Twitch                                   | **Sí**  |
-| `DATABASE_POOL_MAX`    | Opcional. Default `5`                                               | No      |
+| Variable               | Valor                                                                                    | Secreto |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ------- |
+| `NODE_ENV`             | `production`                                                                             | No      |
+| `HOST`                 | `0.0.0.0`                                                                                | No      |
+| `PORT`                 | `3211`                                                                                   | No      |
+| `FRONTEND_ORIGIN`      | `https://runvista.sebamoccagatta.com`                                                    | No      |
+| `TWITCH_REDIRECT_URI`  | `https://api.runvista.sebamoccagatta.com/api/auth/twitch/callback`                       | No      |
+| `TRUST_PROXY`          | `1` (confirmar con [la verificación](#verificación-de-trust_proxy))                      | No      |
+| `DATABASE_URL`         | URL **pooled** de Neon con el rol `runvista_api`                                         | **Sí**  |
+| `TWITCH_CLIENT_ID`     | Client ID de la app de Twitch                                                            | Sí      |
+| `TWITCH_CLIENT_SECRET` | Client secret de la app de Twitch                                                        | **Sí**  |
+| `DATABASE_POOL_MAX`    | Opcional. Default `5`                                                                    | No      |
+| `RUN_WRITES_PAUSED`    | Opcional. `true` pausa las escrituras; default `false` ([detalle](#pausa-de-escrituras)) | No      |
 
 Los secretos van en un **secret group** de Northflank con alcance de runtime, nunca como
 build argument ni en el repositorio. `DATABASE_URL` debe ser la del host `-pooler` de Neon
@@ -226,8 +227,54 @@ Northflank despliegan `main` a la vez y por separado:
 5. En un release posterior, una migración de "contracción" elimina lo viejo.
 
 `prisma migrate deploy` usa advisory locks: por eso la URL directa y no la del pooler.
-Si la migración crea tablas, verificar que `runvista_api` tenga permisos CRUD sobre ellas
-(default privileges del rol dueño).
+**Obligatorio después de cada migración y antes de habilitar escrituras:** ejecutar
+`restore-writes.sql` y `verify-normal.sql` como se indica abajo. El primero fija los permisos de
+`runvista_api`; el segundo solo los comprueba. Una tabla nueva tiene que estar en la matriz de
+[`permissions.sql`](../../infra/postgres/permissions.sql).
+
+> Vale desde el lanzamiento del MVP. Hasta entonces producción no tiene esas tablas y el script
+> falla sin cambiar nada.
+
+## Pausa de escrituras
+
+Decisiones y permisos en el [ADR 0011](../decisions/0011-pausa-y-recuperacion.md); cuándo usarla, en
+el [plan de lanzamiento](../product/mvp-release-plan.md#recuperación).
+
+- **En la API:** `RUN_WRITES_PAUSED=true` y reiniciar. Rige cuando se cierra la instancia anterior.
+- **En la base:** desde una máquina de confianza y la raíz del repositorio, con la URL **directa** del
+  rol dueño. Los archivos van siempre juntos, en una sola ejecución de `psql`.
+
+```powershell
+$env:PGURL = "<URL directa de runvista_owner>"
+```
+
+```powershell
+docker run --rm -it -e PGURL -w /sql -v "${PWD}/infra/postgres:/sql:ro" postgres:17 bash
+```
+
+Dentro del contenedor, para pausar:
+
+```bash
+psql "$PGURL" -v ON_ERROR_STOP=1 -f permissions.sql -f pause-writes.sql -f confirm-pause.sql
+```
+
+Solo `PAUSE EFFECTIVE` confirma la pausa. Para reanudar, con la API anterior ya detenida:
+
+```bash
+psql "$PGURL" -v ON_ERROR_STOP=1 -c "SET runvista.previous_api = 'stopped'" \
+  -f permissions.sql -f restore-writes.sql -f verify-normal.sql
+```
+
+Para comprobar los permisos normales sin cambiar nada, en cualquier momento:
+
+```bash
+psql "$PGURL" -v ON_ERROR_STOP=1 -f permissions.sql -f verify-normal.sql
+```
+
+No agregar `--single-transaction`: `confirm-pause.sql` se niega a responder. Al terminar, salir y ejecutar `Remove-Item Env:PGURL`.
+
+Las opciones (`publishing`, `drain_seconds`, `terminate`) se agregan igual, con `-c`, y están
+descritas en `permissions.sql`. Si se pausó con `publishing = keep`, también al confirmar.
 
 ## Backups
 

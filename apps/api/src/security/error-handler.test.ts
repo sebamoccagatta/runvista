@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../app.js';
+import { WritesPausedError } from '../db/write-pause.js';
 import { DatabaseBusyError, WriteOutcomeUnknownError } from '../db/write-transaction.js';
 import { HistoryRateLimitedError } from '../modules/run-history/history-limits.js';
 import { overlayEventBus } from '../modules/run-overlays/overlay-events.js';
@@ -61,6 +62,15 @@ describe('database errors over HTTP', () => {
     expect(response.headers['retry-after']).toBeUndefined();
     expect(response.json().error).toBe('WRITE_OUTCOME_UNKNOWN');
     expect(response.body).not.toContain('secret SQL');
+  });
+
+  it('answers 503 without a retry time while writes are paused', async () => {
+    const response = await registerWith(new WritesPausedError());
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toBe('WRITES_PAUSED');
+    expect(response.headers['retry-after']).toBeUndefined();
+    expect(response.headers['cache-control']).toBe('no-store');
   });
 
   it('answers 409 on a finished run', async () => {

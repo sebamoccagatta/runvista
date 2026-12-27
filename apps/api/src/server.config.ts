@@ -8,6 +8,7 @@ export interface ServerSecurityEnvironment {
   FRONTEND_ORIGIN?: string;
   PORT?: string;
   TRUST_PROXY?: string;
+  RUN_WRITES_PAUSED?: string;
 }
 
 const MAX_TRUSTED_PROXIES = 5;
@@ -39,6 +40,20 @@ export function resolveTrustProxy(env: ServerSecurityEnvironment): number {
   }
 
   return Number(raw);
+}
+
+/**
+ * Pausa de escrituras (`RUN_WRITES_PAUSED`), desactivada si no se declara. Solo admite `true` o
+ * `false`: con un `1` o un `TRUE` ignorados, alguien creería que las escrituras están frenadas.
+ */
+export function resolveWritesPaused(env: ServerSecurityEnvironment): boolean {
+  const raw = env.RUN_WRITES_PAUSED;
+
+  if (raw !== undefined && raw !== 'true' && raw !== 'false') {
+    throw new Error('RUN_WRITES_PAUSED must be exactly "true" or "false"');
+  }
+
+  return raw === 'true';
 }
 
 function parseOrigin(value: string): URL {

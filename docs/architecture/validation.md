@@ -47,6 +47,14 @@ Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec 
 
 `tests/run-history.ts` prueba el historial, la partida finalizada y el límite de frecuencia, con los servicios reales y por HTTP. `node --expose-gc --import tsx scripts/measure-history-growth.ts` repite las mediciones del [ADR 0010](../decisions/0010-historial-y-solo-lectura.md).
 
+La pausa y la vuelta atrás ([ADR 0011](../decisions/0011-pausa-y-recuperacion.md)) se prueban con la API levantada como proceso y por HTTP:
+
+- `tests/write-pause.ts` recorre la matriz de operaciones con `RUN_WRITES_PAUSED` activada y desactivada.
+- `tests/write-permissions.ts` ejecuta los scripts de `infra/postgres` con un rol dueño y otro de ejecución: permisos normales y de la pausa, historial, roles inseguros, transacciones en curso, publicaciones y restauración.
+- `tests/previous-api.ts` extrae la API de `277d0b2` con `git archive` y la ejecuta contra el esquema actual, siempre con la pausa. Necesita ese commit en el clon, por eso CI descarga el historial. Los paquetes propios son los de ese commit; las dependencias externas, las instaladas hoy.
+
+Las dos últimas crean su propia base y sus propios roles, y los eliminan. El usuario de `TEST_DATABASE_URL` tiene que poder crear roles.
+
 ## Entorno local con datos sintéticos
 
 Sirve para ensayar las etapas de B1 en adelante sin tocar producción. Usa la misma base descartable que las integraciones, con datos fijos.

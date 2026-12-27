@@ -2,6 +2,7 @@ import { STATUS_CODES } from 'node:http';
 
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 
+import { WritesPausedError } from '../db/write-pause.js';
 import {
   DatabaseBusyError,
   WRITE_RETRY_AFTER_SECONDS,
@@ -43,6 +44,18 @@ export function securityErrorHandler(
     void reply.code(500).send({
       error: 'WRITE_OUTCOME_UNKNOWN',
       message: 'The change may have been saved. Check before trying again',
+    });
+
+    return;
+  }
+
+  // Sin `Retry-After`: la levanta una persona y no se sabe cuándo.
+  if (error instanceof WritesPausedError) {
+    reply.header('Cache-Control', 'no-store');
+
+    void reply.code(503).send({
+      error: 'WRITES_PAUSED',
+      message: 'Changes are temporarily paused. Nothing was saved',
     });
 
     return;

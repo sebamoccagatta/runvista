@@ -30,6 +30,11 @@ export interface RunWriteRequest {
    * `action` porque invitar y quitar a alguien comparten el mismo permiso.
    */
   allowFinished?: true;
+  /**
+   * Solo para quitar acceso. Va aparte de `allowFinished` porque reabrir se permite en una partida
+   * finalizada, pero no con las escrituras en pausa.
+   */
+  allowPaused?: true;
 }
 
 export interface RunWriteContext {
@@ -117,7 +122,7 @@ export async function lockRun(
 }
 
 /**
- * Punto de entrada de las escrituras del dominio (DT-3): candado, permiso, solo lectura y
+ * Punto de entrada de las escrituras del dominio (DT-3): pausa, candado, permiso, solo lectura y
  * recién después `work`.
  * Devuelve `null` si la partida no existe o el actor no puede realizar la acción, sin distinguir.
  *
@@ -126,12 +131,12 @@ export async function lockRun(
  */
 export async function writeToRun<T>(
   prisma: PrismaClient,
-  { actorId, runId, action, allowFinished }: RunWriteRequest,
+  { actorId, runId, action, allowFinished, allowPaused }: RunWriteRequest,
   work: (tx: WriteTransaction, context: RunWriteContext) => Promise<T>,
 ): Promise<T | null> {
   let recorded: bigint | null = null;
 
-  const result = await runWriteTransaction(prisma, async (tx) => {
+  const save = async (tx: WriteTransaction): Promise<T | null> => {
     const run = await lockRun(tx, runId);
 
     if (!run) {
@@ -155,7 +160,9 @@ export async function writeToRun<T>(
     recorded = history.lastSequence;
 
     return saved;
-  });
+  };
+
+  const result = await runWriteTransaction(prisma, save, allowPaused ? { allowPaused } : {});
 
   if (recorded !== null) {
     void historyLimits.checkVolume(prisma, runId, recorded);

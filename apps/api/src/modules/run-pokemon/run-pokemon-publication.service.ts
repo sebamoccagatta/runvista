@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 
+import { assertWritesAllowed } from '../../db/write-pause.js';
+
 import { requireRunAction } from '../runs/run-access.js';
 
 import {
@@ -106,8 +108,13 @@ export class RunPokemonPublicationService {
     };
   }
 
-  /** Publica el equipo actual a pedido de una persona, haya cambiado o no. */
+  /**
+   * Publica el equipo actual a pedido de una persona, haya cambiado o no. Se rechaza con la pausa:
+   * si el motivo es un equipo mal guardado, lo llevaría a la transmisión.
+   */
   async publish(actorId: string, runId: string) {
+    assertWritesAllowed();
+
     return this.prisma.$transaction(async (tx) => {
       const role = await requireRunAction(tx, actorId, runId, 'publishTeam');
 
