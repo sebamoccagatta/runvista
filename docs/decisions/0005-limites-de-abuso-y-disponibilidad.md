@@ -34,7 +34,7 @@ La auditoría de seguridad previa a producción ([SECURITY_AUDIT.md](../../SECUR
 
 - Los inicios de sesión ya no se pueden bloquear llamando al login, y un callback repetido sigue rechazado.
 - Quien tenga muchas IPs distintas conserva como única barrera el tope global de 500 conexiones. Una defensa distribuida (CDN, WAF) corresponde a la infraestructura.
-- Los cupos por usuario pueden superarse por muy poco con solicitudes simultáneas.
+- El cupo de partidas por usuario puede superarse por muy poco con solicitudes simultáneas. Los topes por partida son exactos desde el [candado por partida](0009-candado-por-partida.md).
 - El rate limiting, los cupos de conexión y el bus de eventos siguen en memoria de una única instancia (AUD-08): para escalar habría que moverlos a un almacén compartido.
 - Hay que definir `TRUST_PROXY` en el entorno de producción; sin él la API no arranca. Conviene agregarlo a `apps/api/.env.example`.
 - La web muestra mensajes propios para `QUOTA_EXCEEDED` y para `429`.

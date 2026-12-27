@@ -2,7 +2,11 @@ import { upgradeLayout, type OverlayLayout } from '@runvista/overlay-engine';
 
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 
+import { rejectWhenPoolIsBusy } from '../../db/write-transaction.js';
+
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
+
+import { writeToRun } from '../runs/run-write.js';
 
 import {
   createRunOverlaySchema,
@@ -94,18 +98,10 @@ export class RunOverlayService {
 
   async create(actorId: string, runId: string, input: CreateRunOverlayInput) {
     const data = createRunOverlaySchema.parse(input);
+    const write = { actorId, runId, action: 'manageOverlays' as const };
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const run = await tx.run.findFirst({
-          where: { id: runId, ownerId: actorId },
-          select: { id: true },
-        });
-
-        if (!run) {
-          return { found: false as const };
-        }
-
+      const result = await writeToRun(this.prisma, write, async (tx) => {
         const existing = await tx.runOverlay.count({ where: { runId } });
 
         if (existing >= QUOTAS.overlaysPerRun) {
@@ -126,6 +122,8 @@ export class RunOverlayService {
           overlay: withUpgradedLayout(overlay),
         };
       });
+
+      return result ?? { found: false as const };
     } catch (error) {
       if (isPrismaError(error, 'P2002')) {
         throw new OverlayNameConflictError();
@@ -137,27 +135,31 @@ export class RunOverlayService {
 
   async update(actorId: string, runId: string, overlayId: string, input: UpdateRunOverlayInput) {
     const data = updateRunOverlaySchema.parse(input);
+    const write = { actorId, runId, action: 'manageOverlays' as const };
 
     try {
-      const result = await this.prisma.runOverlay.updateMany({
-        where: {
-          id: overlayId,
-          runId,
-          run: { ownerId: actorId },
-        },
-        data: {
-          ...(data.name !== undefined && { name: data.name }),
-          ...(data.layout !== undefined && {
-            layout: toJsonValue(data.layout),
-          }),
-        },
+      return await writeToRun(this.prisma, write, async (tx) => {
+        const result = await tx.runOverlay.updateMany({
+          where: { id: overlayId, runId },
+          data: {
+            ...(data.name !== undefined && { name: data.name }),
+            ...(data.layout !== undefined && {
+              layout: toJsonValue(data.layout),
+            }),
+          },
+        });
+
+        if (result.count === 0) {
+          return null;
+        }
+
+        const overlay = await tx.runOverlay.findUniqueOrThrow({
+          where: { id: overlayId },
+          select: overlaySelect,
+        });
+
+        return withUpgradedLayout(overlay);
       });
-
-      if (result.count === 0) {
-        return null;
-      }
-
-      return this.getById(actorId, runId, overlayId);
     } catch (error) {
       if (isPrismaError(error, 'P2002')) {
         throw new OverlayNameConflictError();
@@ -168,34 +170,35 @@ export class RunOverlayService {
   }
 
   async remove(actorId: string, runId: string, overlayId: string) {
-    const result = await this.prisma.runOverlay.deleteMany({
-      where: {
-        id: overlayId,
-        runId,
-        run: { ownerId: actorId },
-      },
-    });
+    const write = { actorId, runId, action: 'manageOverlays' as const };
 
-    return result.count > 0;
+    const result = await writeToRun(this.prisma, write, (tx) =>
+      tx.runOverlay.deleteMany({ where: { id: overlayId, runId } }),
+    );
+
+    return result !== null && result.count > 0;
   }
 
-  // Generar o renovar el acceso de solo lectura.
+  // Generar o renovar el acceso de solo lectura. Este método y el siguiente no toman el candado de
+  // la partida: son una sola actualización con su filtro de dueño.
   // El propietario puede recuperar el token mediante el endpoint de acceso OBS.
 
   async issueObsToken(actorId: string, runId: string, overlayId: string) {
     const token = generateOverlayToken();
 
-    const result = await this.prisma.runOverlay.updateMany({
-      where: {
-        id: overlayId,
-        runId,
-        run: { ownerId: actorId },
-      },
-      data: {
-        obsPublicId: token,
-        obsTokenHash: null,
-      },
-    });
+    const result = await rejectWhenPoolIsBusy(() =>
+      this.prisma.runOverlay.updateMany({
+        where: {
+          id: overlayId,
+          runId,
+          run: { ownerId: actorId },
+        },
+        data: {
+          obsPublicId: token,
+          obsTokenHash: null,
+        },
+      }),
+    );
 
     return result.count === 1 ? token : null;
   }
@@ -203,17 +206,19 @@ export class RunOverlayService {
   // Invalidar el token anterior sin eliminar el diseño.
 
   async revokeObsToken(actorId: string, runId: string, overlayId: string) {
-    const result = await this.prisma.runOverlay.updateMany({
-      where: {
-        id: overlayId,
-        runId,
-        run: { ownerId: actorId },
-      },
-      data: {
-        obsPublicId: null,
-        obsTokenHash: null,
-      },
-    });
+    const result = await rejectWhenPoolIsBusy(() =>
+      this.prisma.runOverlay.updateMany({
+        where: {
+          id: overlayId,
+          runId,
+          run: { ownerId: actorId },
+        },
+        data: {
+          obsPublicId: null,
+          obsTokenHash: null,
+        },
+      }),
+    );
 
     return result.count === 1;
   }

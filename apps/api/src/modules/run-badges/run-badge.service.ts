@@ -10,6 +10,7 @@ import {
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
 import { requireRunAction } from '../runs/run-access.js';
+import { writeToRun } from '../runs/run-write.js';
 
 export interface RunBadgeView {
   key: string;
@@ -99,13 +100,9 @@ export class RunBadgeService {
     key: string,
     obtained: boolean,
   ): Promise<SetRunBadgeResult> {
-    return this.prisma.$transaction(async (tx) => {
-      const role = await requireRunAction(tx, actorId, runId, 'manageBadges');
+    const write = { actorId, runId, action: 'manageBadges' as const };
 
-      if (!role) {
-        return { status: 'RUN_NOT_FOUND' as const };
-      }
-
+    const result = await writeToRun(this.prisma, write, async (tx) => {
       const configuration = await tx.runConfiguration.findUnique({
         where: { runId },
         select: { gameId: true },
@@ -134,5 +131,7 @@ export class RunBadgeService {
 
       return { status: 'OK' as const, obtained: true, obtainedAt: row.obtainedAt };
     });
+
+    return result ?? { status: 'RUN_NOT_FOUND' };
   }
 }

@@ -5,9 +5,9 @@
  * Son generosas para un uso real: un streamer con varias partidas, un overlay por escena
  * y un equipo, una caja y un cementerio grandes no se acerca a ellas.
  *
- * Se comprueban dentro de la misma transacción que la creación. Con solicitudes
- * simultáneas el tope puede superarse por muy poco, por eso son un freno al abuso y no un
- * límite exacto; el rate limiting acota esa simultaneidad.
+ * Se comprueban dentro de la misma transacción que la creación. Los topes por partida son
+ * exactos, porque se cuentan con su candado tomado. El de partidas por persona no tiene fila que
+ * bloquear: con solicitudes simultáneas puede superarse por muy poco, y el rate limiting lo acota.
  */
 export const QUOTAS = Object.freeze({
   /** Partidas que una persona puede tener como dueña. */

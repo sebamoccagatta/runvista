@@ -1,8 +1,11 @@
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
+import { rejectWhenPoolIsBusy, runWriteTransaction } from '../../db/write-transaction.js';
+
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
 
 import { requireRunAction } from './run-access.js';
+import { writeToRun } from './run-write.js';
 
 import {
   createRunSchema,
@@ -31,7 +34,8 @@ export class RunService {
   async create(actorId: string, input: CreateRunInput) {
     const data = createRunSchema.parse(input);
 
-    return this.prisma.$transaction(async (tx) => {
+    // Todavía no hay una fila que bloquear.
+    return runWriteTransaction(this.prisma, async (tx) => {
       const owned = await tx.run.count({ where: { ownerId: actorId } });
 
       if (owned >= QUOTAS.runsPerUser) {
@@ -105,38 +109,37 @@ export class RunService {
   async update(actorId: string, runId: string, input: UpdateRunInput) {
     const data = updateRunSchema.parse(input);
 
-    const result = await this.prisma.run.updateMany({
-      where: {
-        id: runId,
-        ownerId: actorId,
-      },
-      data: {
-        ...(data.title !== undefined && {
-          title: data.title,
-        }),
-        ...(data.description !== undefined && {
-          description: data.description,
-        }),
-        ...(data.status !== undefined && {
-          status: data.status,
-        }),
-      },
+    return writeToRun(this.prisma, { actorId, runId, action: 'editRun' }, async (tx, { role }) => {
+      const run = await tx.run.update({
+        where: { id: runId },
+        data: {
+          ...(data.title !== undefined && {
+            title: data.title,
+          }),
+          ...(data.description !== undefined && {
+            description: data.description,
+          }),
+          ...(data.status !== undefined && {
+            status: data.status,
+          }),
+        },
+        select: runSelect,
+      });
+
+      return { ...run, role };
     });
-
-    if (result.count === 0) {
-      return null;
-    }
-
-    return this.getById(actorId, runId);
   }
 
+  /** Sin candado explícito: el borrado ya bloquea la fila y espera a quien la tenga. */
   async remove(actorId: string, runId: string) {
-    const result = await this.prisma.run.deleteMany({
-      where: {
-        id: runId,
-        ownerId: actorId,
-      },
-    });
+    const result = await rejectWhenPoolIsBusy(() =>
+      this.prisma.run.deleteMany({
+        where: {
+          id: runId,
+          ownerId: actorId,
+        },
+      }),
+    );
 
     return result.count > 0;
   }

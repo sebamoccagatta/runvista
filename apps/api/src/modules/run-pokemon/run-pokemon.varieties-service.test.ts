@@ -34,8 +34,11 @@ function createDatabase() {
 
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
-      run: {
-        findUnique: findRun,
+      // La fila que devuelve el candado de la partida.
+      $queryRaw: async () => {
+        const run = await findRun();
+
+        return run ? [run] : [];
       },
       runParticipant: {
         findUnique: vi.fn().mockResolvedValue(null),

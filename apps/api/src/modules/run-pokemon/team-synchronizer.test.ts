@@ -71,6 +71,7 @@ function createDatabase() {
         return { ...state.published, publishedAt: new Date() };
       },
     },
+    $queryRaw: async () => (state.exists ? [{ id: runId, ownerId, finishedAt: null }] : []),
     $transaction: async (work: (tx: unknown) => unknown) => work(client),
   };
 
