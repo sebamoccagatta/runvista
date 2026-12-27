@@ -30,7 +30,7 @@ function createMockDatabase() {
       $queryRaw: async () => {
         const run = await findRun();
 
-        return run ? [run] : [];
+        return run ? [{ finishedAt: null, ...run }] : [];
       },
       runParticipant: {
         findUnique: vi.fn().mockResolvedValue(null),

@@ -7,6 +7,8 @@ import {
   WRITE_RETRY_AFTER_SECONDS,
   WriteOutcomeUnknownError,
 } from '../db/write-transaction.js';
+import { HistoryRateLimitedError } from '../modules/run-history/history-limits.js';
+import { RunFinishedError } from '../modules/runs/run-write.js';
 
 /**
  * Los errores no controlados (por ejemplo de Prisma) pueden traer nombres de tablas,
@@ -41,6 +43,28 @@ export function securityErrorHandler(
     void reply.code(500).send({
       error: 'WRITE_OUTCOME_UNKNOWN',
       message: 'The change may have been saved. Check before trying again',
+    });
+
+    return;
+  }
+
+  if (error instanceof RunFinishedError) {
+    void reply.code(409).send({
+      error: 'RUN_FINISHED',
+      message: 'The run is finished and read-only',
+    });
+
+    return;
+  }
+
+  // La misma respuesta que el límite por IP: para el cliente es el mismo caso.
+  if (error instanceof HistoryRateLimitedError) {
+    reply.header('Retry-After', String(error.retryAfterSeconds));
+    reply.header('Cache-Control', 'no-store');
+
+    void reply.code(429).send({
+      error: 'RATE_LIMITED',
+      message: 'Too many requests',
     });
 
     return;

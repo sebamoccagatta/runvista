@@ -1,6 +1,6 @@
 # MVP Pokémon: plan de implementación y lanzamiento
 
-Fecha: 2026-12-27. B0 está integrado en `release/pokemon-mvp`. B1 está en curso: B1.1 (modelo de datos y E-1) está integrado y B1.2 (candado, autorización y tiempos de espera) espera revisión. Faltan B1.3 y B1.4.
+Fecha: 2026-12-27. B0 está integrado en `release/pokemon-mvp`. B1 está en curso: B1.1 (modelo de datos y E-1) y B1.2 (candado, autorización y tiempos de espera) están integrados, y B1.3 (historial, solo lectura y T-1) espera revisión. Falta B1.4. B2 es el candidato para activar `historyComplete`, si se comprueba que todas las operaciones registran sus hechos.
 
 **Aprobado (D-17):** rama de integración, bloques por PR, validación en local y en GitHub Actions, un único PR final hacia `main` y publicación del MVP completo. **No hay staging en la nube** ni se crea infraestructura: ni proyectos de Neon, servicios de Northflank, sitios de Netlify, dominios ni aplicaciones de Twitch.
 

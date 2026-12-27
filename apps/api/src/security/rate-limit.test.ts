@@ -55,6 +55,26 @@ describe('FixedWindowRateLimiter', () => {
     expect(limiter.hit('a', 1, 60_000).retryAfterSeconds).toBe(50);
   });
 
+  it('when full of live keys, drops the one about to expire, not one just renewed', () => {
+    let now = 0;
+    const limiter = new FixedWindowRateLimiter(() => now, 3);
+
+    limiter.hit('renewed', 1, 60_000);
+    now = 30_000;
+    limiter.hit('older', 1, 60_000);
+    now = 60_000;
+    limiter.hit('renewed', 1, 60_000);
+    now = 61_000;
+    limiter.hit('c', 1, 60_000);
+
+    // No hay lugar, pero quien llega no se rechaza.
+    expect(limiter.hit('d', 1, 60_000).allowed).toBe(true);
+    expect(limiter.size).toBe(3);
+    expect(limiter.hit('renewed', 1, 60_000).allowed).toBe(false);
+    // Costo aceptado: la descartada empieza de nuevo.
+    expect(limiter.hit('older', 1, 60_000).allowed).toBe(true);
+  });
+
   it('does not grow without bound when addresses keep changing', () => {
     const limiter = new FixedWindowRateLimiter(() => 1_000);
 

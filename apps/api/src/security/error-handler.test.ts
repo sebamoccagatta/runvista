@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../app.js';
 import { DatabaseBusyError, WriteOutcomeUnknownError } from '../db/write-transaction.js';
+import { HistoryRateLimitedError } from '../modules/run-history/history-limits.js';
 import { overlayEventBus } from '../modules/run-overlays/overlay-events.js';
+import { RunFinishedError } from '../modules/runs/run-write.js';
 
 const origin = 'https://runvista.example.com';
 const runId = '660e8400-e29b-41d4-a716-446655440000';
@@ -59,6 +61,22 @@ describe('database errors over HTTP', () => {
     expect(response.headers['retry-after']).toBeUndefined();
     expect(response.json().error).toBe('WRITE_OUTCOME_UNKNOWN');
     expect(response.body).not.toContain('secret SQL');
+  });
+
+  it('answers 409 on a finished run', async () => {
+    const response = await registerWith(new RunFinishedError());
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toBe('RUN_FINISHED');
+    expect(response.headers['retry-after']).toBeUndefined();
+  });
+
+  it('answers 429 with the time left when a run records too fast', async () => {
+    const response = await registerWith(new HistoryRateLimitedError(17));
+
+    expect(response.statusCode).toBe(429);
+    expect(response.headers['retry-after']).toBe('17');
+    expect(response.json().error).toBe('RATE_LIMITED');
   });
 
   it('keeps any other database error as a generic 500', async () => {

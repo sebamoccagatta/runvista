@@ -9,6 +9,9 @@ import {
   type WriteTransaction,
 } from '../../db/write-transaction.js';
 
+import { historyLimits } from '../run-history/history-limits.js';
+import { RunHistory } from '../run-history/run-history.js';
+
 import { canPerform, resolveRunRole, type RunAction, type RunRole } from './run-access.js';
 
 /** La fila de la partida, leída con el candado tomado: no cambia hasta el fin de la transacción. */
@@ -22,6 +25,33 @@ export interface RunWriteRequest {
   actorId: string;
   runId: string;
   action: RunAction;
+  /**
+   * Solo para lo que sigue disponible en una partida finalizada: quitar acceso y reabrir. No sale de
+   * `action` porque invitar y quitar a alguien comparten el mismo permiso.
+   */
+  allowFinished?: true;
+}
+
+export interface RunWriteContext {
+  run: LockedRun;
+  role: RunRole;
+  /** Para registrar o anular hechos en la misma transacción que el cambio. */
+  history: RunHistory;
+}
+
+/** La partida se finalizó con la acción del MVP y es de solo lectura (D-11). */
+export class RunFinishedError extends Error {
+  constructor() {
+    super('The run is finished');
+    this.name = 'RunFinishedError';
+  }
+}
+
+/** Solo cuenta `finishedAt`: "Completada" o "Abandonada" sin esa fecha se siguen editando (D-01). */
+export function assertRunIsOpen(run: LockedRun): void {
+  if (run.finishedAt !== null) {
+    throw new RunFinishedError();
+  }
 }
 
 /**
@@ -87,7 +117,8 @@ export async function lockRun(
 }
 
 /**
- * Punto de entrada de las escrituras del dominio (DT-3): candado, permiso y recién después `work`.
+ * Punto de entrada de las escrituras del dominio (DT-3): candado, permiso, solo lectura y
+ * recién después `work`.
  * Devuelve `null` si la partida no existe o el actor no puede realizar la acción, sin distinguir.
  *
  * El permiso se lee con el candado tomado. Por eso una escritura termina antes de que se quite a
@@ -95,10 +126,12 @@ export async function lockRun(
  */
 export async function writeToRun<T>(
   prisma: PrismaClient,
-  { actorId, runId, action }: RunWriteRequest,
-  work: (tx: WriteTransaction, context: { run: LockedRun; role: RunRole }) => Promise<T>,
+  { actorId, runId, action, allowFinished }: RunWriteRequest,
+  work: (tx: WriteTransaction, context: RunWriteContext) => Promise<T>,
 ): Promise<T | null> {
-  return runWriteTransaction(prisma, async (tx) => {
+  let recorded: bigint | null = null;
+
+  const result = await runWriteTransaction(prisma, async (tx) => {
     const run = await lockRun(tx, runId);
 
     if (!run) {
@@ -111,6 +144,22 @@ export async function writeToRun<T>(
       return null;
     }
 
-    return work(tx, { run, role });
+    // Después del permiso: a quien no tiene acceso no se le dice en qué estado está.
+    if (!allowFinished) {
+      assertRunIsOpen(run);
+    }
+
+    const history = new RunHistory(tx, runId, actorId);
+    const saved = await work(tx, { run, role, history });
+
+    recorded = history.lastSequence;
+
+    return saved;
   });
+
+  if (recorded !== null) {
+    void historyLimits.checkVolume(prisma, runId, recorded);
+  }
+
+  return result;
 }

@@ -33,7 +33,10 @@ export class FixedWindowRateLimiter {
   private readonly buckets = new Map<string, Bucket>();
   private lastSweepAt = 0;
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly maxKeys: number = MAX_TRACKED_KEYS,
+  ) {}
 
   hit(key: string, limit: number, windowMs: number): RateLimitDecision {
     const currentTime = this.now();
@@ -43,6 +46,8 @@ export class FixedWindowRateLimiter {
     if (!bucket || bucket.resetAt <= currentTime) {
       this.makeRoom(currentTime);
 
+      // Un `Map` conserva el lugar de una clave renovada: sin quitarla, pasaría por la más antigua.
+      this.buckets.delete(key);
       bucket = { count: 0, resetAt: currentTime + windowMs };
       this.buckets.set(key, bucket);
     }
@@ -64,7 +69,7 @@ export class FixedWindowRateLimiter {
   // Barrer todo el mapa en cada solicitud sería cuadrático bajo una avalancha de IPs
   // distintas, así que el barrido de vencidos se hace como máximo una vez por segundo.
   private makeRoom(currentTime: number): void {
-    if (this.buckets.size < MAX_TRACKED_KEYS) {
+    if (this.buckets.size < this.maxKeys) {
       return;
     }
 
@@ -79,7 +84,7 @@ export class FixedWindowRateLimiter {
     }
 
     // Si todo sigue vigente, se descarta lo más antiguo: es lo que está por vencer.
-    while (this.buckets.size >= MAX_TRACKED_KEYS) {
+    while (this.buckets.size >= this.maxKeys) {
       const oldest = this.buckets.keys().next().value;
 
       if (oldest === undefined) {

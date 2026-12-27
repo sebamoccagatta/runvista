@@ -1,6 +1,6 @@
 # MVP Pokémon: análisis y diseño técnico
 
-Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`. Implementado hasta ahora: B0 y, de B1, el [modelo de datos](#modelo-de-datos) (B1.1) y el [candado por partida](#concurrencia) (B1.2).
+Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`. Implementado hasta ahora: B0 y, de B1, el [modelo de datos](#modelo-de-datos) (B1.1), el [candado por partida](#concurrencia) (B1.2) y el [registro del historial](#historial) con la solo lectura (B1.3).
 
 El comportamiento esperado está en la [especificación funcional](../product/pokemon-mvp.md) y el orden de trabajo en el [plan de lanzamiento](../product/mvp-release-plan.md).
 
@@ -68,7 +68,7 @@ model Run {
   // ...campos actuales, sin cambios
   outcome          String?   @db.VarChar(20)  // completed | lost | abandoned
   finishedAt       DateTime?
-  historyComplete  Boolean   @default(false)  // true al crear, desde que se registren acontecimientos
+  historyComplete  Boolean   @default(false)  // true al crear, cuando se active
   failedEncounters Json      @default("[]")   // [A]
   objectives       Json      @default("[]")   // [A]
 }
@@ -139,7 +139,7 @@ Ajustes respecto de la propuesta:
 | Los índices por tipo y por Pokémon incluyen `sequence`      | Sin ella, filtrar obliga a ordenar en cada página. Con 20.000 acontecimientos, cada índice alcanza para filtrar y entregar las filas en orden. Para conjuntos chicos, PostgreSQL a veces prefiere filtrar con él y ordenar en memoria **[C]** |
 | `parentId` es una clave foránea, con índice                 | Anular un hecho busca sus excepciones. La clave impide que apunte a algo inexistente                                                                                                                                                          |
 | `parentId` y `pokemonId` usan claves compuestas con `runId` | Con claves simples, un hecho podía apuntar a otra partida, y por `parentId` eso impedía eliminarla **[C]**. Requieren un índice único `(runId, id)` en `RunEvent` y en `RunPokemon`                                                           |
-| `data` no tiene tope de tamaño en la base                   | Un `RULES_CHANGED` con 20 reglas propias de 200 caracteres supera los 2 KB propuestos: el tope bloquearía un cambio legítimo. Se define con T-1                                                                                               |
+| `data` no tiene tope de tamaño en la base                   | Un `RULES_CHANGED` con 20 reglas propias de 200 caracteres supera los 2 KB propuestos: el tope bloquearía un cambio legítimo. Se resolvió con T-1                                                                                             |
 
 ### Por qué no se amplían los enums
 
@@ -157,7 +157,7 @@ El costo es un dato derivado repetido. Se elimina en una migración posterior, c
 | `objectives`       | `{ id, text, completedAt? }[]`, en orden                                                    | 30 elementos; texto de 120 caracteres                 |
 | `rules`            | `{ version: 1, preset, rules: [{ key, mode, params? }], custom: [{ id, text }], levelCap }` | 20 reglas propias de 200 caracteres; 100 especies     |
 | `widgets`          | `{ version: 1, order, locked, items }`                                                      | 20 elementos; textos de 200 caracteres                |
-| `RunEvent.data`    | Mínimo por tipo                                                                             | 2 KB                                                  |
+| `RunEvent.data`    | Mínimo por tipo                                                                             | Un tope por campo en cada tipo (T-1)                  |
 
 - Se validan con Zod al escribir **y** al leer. Un valor ilegible se degrada a "sin datos" con un registro en el log; nunca impide abrir la partida ni responde 404 en OBS.
 - Viven en `Run` y no en `RunConfiguration` porque esa fila no existe hasta elegir el juego **[C]**.
@@ -166,6 +166,8 @@ El costo es un dato derivado repetido. Se elimina en una migración posterior, c
 ## Historial
 
 **[A], D-02.** Una tabla independiente, porque necesita orden, filtros y paginación.
+
+Implementado en B1.3 **[C]**: registrar y anular, dentro de `writeToRun`. Hoy lo usa solo la marca de medallas; B2, B4 y B5a suman los demás hechos. Decisión en el [ADR 0010](../decisions/0010-historial-y-solo-lectura.md).
 
 **Orden [A], DT-2.** `sequence` es una secuencia creciente de PostgreSQL. Define cuál es el último hecho, qué se puede anular y el cursor del historial. `occurredAt` solo se muestra: sale del reloj de la API, tiene precisión de milisegundos y puede empatar.
 
@@ -208,15 +210,17 @@ El costo es un dato derivado repetido. Se elimina en una migración posterior, c
 
 Hoy ya limitan el volumen la cuota de 500 Pokémon y 25 partidas y el máximo de 120 escrituras por minuto e IP **[C]**. Una acción legítima agrega pocos acontecimientos. Lo que puede crecer sin aportar nada son los ciclos repetidos: marcar y desmarcar, morir y anular.
 
-Mecanismos propuestos **[P]**:
+Mecanismos implementados en B1.3 **[C]**, con valores y mediciones en el [ADR 0010](../decisions/0010-historial-y-solo-lectura.md):
 
-| Mecanismo                                                                                           | Por qué no falsea datos                                                    |
-| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Límite de **frecuencia** de escrituras por usuario y partida, en memoria, con `429` y `Retry-After` | Se rechaza la acción completa antes de guardar. Es temporal y se reintenta |
-| Tamaño máximo por `data` y por texto                                                                | Acota cada fila, no la cantidad                                            |
-| Aviso en el log al pasar un umbral, por ejemplo 5.000 por partida                                   | Solo informa                                                               |
+| Mecanismo                                                                                                    | Por qué no falsea datos                                                    |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Límite de **frecuencia** de 60 acciones por minuto, persona y partida, en memoria, con `429` y `Retry-After` | Se rechaza la acción completa antes de guardar. Es temporal y se reintenta |
+| Tamaño máximo por campo en cada tipo                                                                         | Acota cada fila, no la cantidad                                            |
+| Aviso en el log desde 5.000 por partida                                                                      | Solo informa                                                               |
 
-**Nunca** se borra ni se compacta un acontecimiento, tampoco los anulados. La solución definitiva se justifica en el diseño de B1 (T-1).
+El límite cuenta solo las acciones que agregan acontecimientos, también las correcciones, y cada una puede dejar 10 como máximo. Anular no cuenta.
+
+**Nunca** se borra ni se compacta un acontecimiento, tampoco los anulados.
 
 ### Cálculo de estadísticas
 
@@ -236,7 +240,7 @@ muertes = DIED no anulados
 
 La fórmula se contrastó con un modelo que recorre todas las combinaciones de morir, morir sin acontecimiento, revivir y anular, de hasta 8 pasos: **2.518 secuencias, sin diferencias [C]**. La primera versión de este documento fallaba en 518, al volver a morir sin acontecimiento después de una resurrección. Es una prueba del cálculo, no del código, que todavía no existe. Los casos que tiene que cubrir la implementación están en los [criterios de aceptación](../product/mvp-release-plan.md#secuencias-de-estadísticas).
 
-`historyComplete` distingue el cero real del desconocido. Con `false`, los totales se muestran como "N o más". Indica si la partida **nació** con historial, no si tiene acontecimientos. Contrato para B1.3:
+`historyComplete` distingue el cero real del desconocido. Con `false`, los totales se muestran como "N o más". Indica si la partida **nació** con historial, no si tiene acontecimientos. Contrato:
 
 | Partida                                             | Valor                                                               |
 | --------------------------------------------------- | ------------------------------------------------------------------- |
@@ -245,7 +249,7 @@ La fórmula se contrastó con un modelo que recorre todas las combinaciones de m
 | Anterior al MVP                                     | `false`. No cambia al registrar su primer acontecimiento ni después |
 | Creada por la API anterior sobre el esquema nuevo   | `false`, por el valor por defecto de la base                        |
 
-El valor por defecto de PostgreSQL es `false` y no cambia. Hasta B1.3 la API tampoco lo fija: ninguna partida nace con `true` mientras no se registren acontecimientos.
+El valor por defecto de PostgreSQL es `false` y no cambia. La API todavía no lo fija **[C]**: mover un Pokémon al cementerio aún no deja un `DIED`, así que un `true` sería falso. **B2 es el candidato para activarlo**, al crear la partida, solo después de comprobar que todas las operaciones existentes dejan sus acontecimientos.
 
 ### Familias por Pokémon
 
@@ -257,7 +261,7 @@ El valor por defecto de PostgreSQL es `false` y no cambia. Hasta B1.3 la API tam
 
 ## Concurrencia
 
-Implementado en B1.2 **[C]**: `writeToRun` toma el candado y comprueba el permiso. La partida finalizada (B1.3) y la pausa (B1.4) todavía no. Decisión y mediciones en el [ADR 0009](../decisions/0009-candado-por-partida.md).
+Implementado **[C]**: `writeToRun` toma el candado, comprueba el permiso (B1.2) y rechaza la partida finalizada (B1.3). La pausa (B1.4) todavía no. Decisiones en el [ADR 0009](../decisions/0009-candado-por-partida.md) y el [ADR 0010](../decisions/0010-historial-y-solo-lectura.md).
 
 **[A], DT-3.** Toda escritura del dominio corre en `ReadCommitted` y empieza igual:
 
@@ -632,24 +636,24 @@ Aprobadas el 2026-12-27 después de la revisión. Su implementación se verifica
 
 No son decisiones de producto y no bloquean el inicio. Cada uno se cierra con una justificación en el PR de su bloque. Si la solución cambiara algo de la especificación, vuelve a aprobación.
 
-| ID   | Detalle                                                                                                                                                                     | Punto de partida                                                           | Bloque |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------ |
-| T-1  | Protección del historial frente al abuso                                                                                                                                    | Frecuencia, tamaño y aviso; sin tope que bloquee                           | B1     |
-| T-2  | Pausa de escrituras: nombre, permisos puntuales, espera de transacciones y scripts                                                                                          | [Pausa en la base](#pausa-en-la-base)                                      | B1     |
-| T-3  | Cantidad máxima de encuentros fallidos en JSONB                                                                                                                             | Debe superar con holgura las ubicaciones del juego que más tenga           | B2     |
-| T-4  | Cómo corregir la especie de un Pokémon con evoluciones vigentes                                                                                                             | La `CORRECTION` indica qué acontecimiento corrige                          | B2     |
-| T-5  | Campos de la huella de cada regla                                                                                                                                           | [Advertencias](#advertencias-de-reglas)                                    | B4     |
-| T-6  | Convivencia del candado con la publicación sobre el esquema del MVP                                                                                                         | **Resuelto en B1.2**: [riesgos del candado](#riesgos-del-candado)          | B1     |
-| T-7  | Fuentes verificables para más ubicaciones en español; tipos históricos por generación                                                                                       | PokeAPI y nombre original señalado                                         | B3     |
-| T-8  | Repetición de un registro por corte de red o doble envío: hoy crea dos Pokémon                                                                                              | Bloquear el botón; evaluar un id generado por el cliente                   | B2     |
-| T-9  | Límites de elementos por overlay, costo de lectura de `widgetData` y agrupación de avisos                                                                                   | Valores iniciales de la especificación                                     | B6     |
-| T-10 | Usabilidad del editor a 1366 × 768                                                                                                                                          | Paneles plegables y zoom                                                   | B8     |
-| T-11 | Retener la publicación de Netlify y pausar el despliegue automático de Northflank en los planes actuales                                                                    | Confirmar en sus paneles, sin contratar nada                               | B10    |
-| T-12 | Valores de los tiempos de espera y respuesta reintentable                                                                                                                   | **Resuelto en B1.2**: [ADR 0009](../decisions/0009-candado-por-partida.md) | B1     |
-| T-13 | Cómo mantener coherentes equipo y cementerio en OBS                                                                                                                         | [Publicar ambos juntos](#tiempo-real-y-publicación)                        | B6     |
-| T-14 | Casos ambiguos de Pokémon: evolucionar en el cementerio; qué deshace `undo` si la última muerte no tiene acontecimiento                                                     | Anular primero el hecho más reciente                                       | B2     |
-| T-15 | Casos ambiguos de reglas: agregar o corregir una ubicación al editar; si un shiny ya capturado consume la oportunidad; si anular evalúa reglas; excepciones sin hecho padre | Advertir solo ante una acción nueva                                        | B4     |
-| T-16 | Reglas cuando todavía no se eligió el juego, o si la web anterior cambia `challengeType`                                                                                    | `rules` manda sobre la etiqueta                                            | B4     |
+| ID   | Detalle                                                                                                                                                                     | Punto de partida                                                                | Bloque |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------ |
+| T-1  | Protección del historial frente al abuso                                                                                                                                    | **Resuelto en B1.3**: [ADR 0010](../decisions/0010-historial-y-solo-lectura.md) | B1     |
+| T-2  | Pausa de escrituras: nombre, permisos puntuales, espera de transacciones y scripts                                                                                          | [Pausa en la base](#pausa-en-la-base)                                           | B1     |
+| T-3  | Cantidad máxima de encuentros fallidos en JSONB                                                                                                                             | Debe superar con holgura las ubicaciones del juego que más tenga                | B2     |
+| T-4  | Cómo corregir la especie de un Pokémon con evoluciones vigentes                                                                                                             | La `CORRECTION` indica qué acontecimiento corrige                               | B2     |
+| T-5  | Campos de la huella de cada regla                                                                                                                                           | [Advertencias](#advertencias-de-reglas)                                         | B4     |
+| T-6  | Convivencia del candado con la publicación sobre el esquema del MVP                                                                                                         | **Resuelto en B1.2**: [riesgos del candado](#riesgos-del-candado)               | B1     |
+| T-7  | Fuentes verificables para más ubicaciones en español; tipos históricos por generación                                                                                       | PokeAPI y nombre original señalado                                              | B3     |
+| T-8  | Repetición de un registro por corte de red o doble envío: hoy crea dos Pokémon                                                                                              | Bloquear el botón; evaluar un id generado por el cliente                        | B2     |
+| T-9  | Límites de elementos por overlay, costo de lectura de `widgetData` y agrupación de avisos                                                                                   | Valores iniciales de la especificación                                          | B6     |
+| T-10 | Usabilidad del editor a 1366 × 768                                                                                                                                          | Paneles plegables y zoom                                                        | B8     |
+| T-11 | Retener la publicación de Netlify y pausar el despliegue automático de Northflank en los planes actuales                                                                    | Confirmar en sus paneles, sin contratar nada                                    | B10    |
+| T-12 | Valores de los tiempos de espera y respuesta reintentable                                                                                                                   | **Resuelto en B1.2**: [ADR 0009](../decisions/0009-candado-por-partida.md)      | B1     |
+| T-13 | Cómo mantener coherentes equipo y cementerio en OBS                                                                                                                         | [Publicar ambos juntos](#tiempo-real-y-publicación)                             | B6     |
+| T-14 | Casos ambiguos de Pokémon: evolucionar en el cementerio; qué deshace `undo` si la última muerte no tiene acontecimiento                                                     | Anular primero el hecho más reciente                                            | B2     |
+| T-15 | Casos ambiguos de reglas: agregar o corregir una ubicación al editar; si un shiny ya capturado consume la oportunidad; si anular evalúa reglas; excepciones sin hecho padre | Advertir solo ante una acción nueva                                             | B4     |
+| T-16 | Reglas cuando todavía no se eligió el juego, o si la web anterior cambia `challengeType`                                                                                    | `rules` manda sobre la etiqueta                                                 | B4     |
 
 ## Hipótesis por comprobar
 
@@ -671,7 +675,7 @@ Revisión independiente del 2026-12-27. El bloque indicado responde por cerrar c
 | Hallazgo                              | Dónde quedó                                    | Bloque              |
 | ------------------------------------- | ---------------------------------------------- | ------------------- |
 | REV-1. Vuelta atrás sin pausa         | DT-1                                           | B1                  |
-| REV-2. Orden de los acontecimientos   | DT-2                                           | B1                  |
+| REV-2. Orden de los acontecimientos   | DT-2                                           | Cerrado en B1.3     |
 | REV-3. Candado y aislamiento          | DT-3, T-6                                      | Cerrado en B1.2     |
 | REV-4. Dependencias entre bloques     | [Plan](../product/mvp-release-plan.md#bloques) | Resuelto en el plan |
 | REV-5. Datos sintéticos               | DT-4                                           | B0                  |
