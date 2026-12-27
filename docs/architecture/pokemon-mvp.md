@@ -624,14 +624,14 @@ No son decisiones de producto y no bloquean el inicio. Cada uno se cierra con un
 
 No están verificadas y no se dan por ciertas.
 
-| Hipótesis                                                                             | Cómo se comprueba                           | Bloque                     |
-| ------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------- |
-| Netlify y Northflank no publican ni crean previews de la rama de integración o sus PR | En sus paneles, antes de subir la rama      | B0                         |
-| `runvista_api` no hereda permisos de escritura en Neon                                | Consulta de permisos efectivos y membresías | B10, antes del lanzamiento |
-| La pausa funciona con las tablas y la secuencia del MVP                               | Integración con el rol de la API (E-5)      | B1                         |
-| Los planes actuales permiten retener la publicación (T-11)                            | En sus paneles                              | B10                        |
-| El candado se comporta igual con PgBouncer                                            | E-10                                        | B10                        |
-| PokeAPI da los tipos históricos por generación (T-7)                                  | Script de catálogos                         | B3                         |
+| Hipótesis                                                                                                                                                                                              | Cómo se comprueba                           | Bloque                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | -------------------------- |
+| ~~Netlify y Northflank no publican ni crean previews de la rama de integración o sus PR~~ **Comprobado 2026-12-27**: Netlify publica solo `main`, sin previews de PR; Northflank construye solo `main` | En sus paneles, antes de subir la rama      | B0                         |
+| `runvista_api` no hereda permisos de escritura en Neon                                                                                                                                                 | Consulta de permisos efectivos y membresías | B10, antes del lanzamiento |
+| La pausa funciona con las tablas y la secuencia del MVP                                                                                                                                                | Integración con el rol de la API (E-5)      | B1                         |
+| Los planes actuales permiten retener la publicación (T-11)                                                                                                                                             | En sus paneles                              | B10                        |
+| El candado se comporta igual con PgBouncer                                                                                                                                                             | E-10                                        | B10                        |
+| PokeAPI da los tipos históricos por generación (T-7)                                                                                                                                                   | Script de catálogos                         | B3                         |
 
 ## Trazabilidad de la revisión
 
