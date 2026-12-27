@@ -1,0 +1,81 @@
+# Validación automática
+
+Qué controla CI, cómo ejecutar lo mismo en local y qué protege a las bases reales.
+
+## Checks de CI
+
+El workflow es [ci.yml](../../.github/workflows/ci.yml). Corre en cada PR hacia `main` y en cada push a `main`. Los tres jobs son independientes y van en paralelo.
+
+| Check                   | Qué valida                                                                     | En local                |
+| ----------------------- | ------------------------------------------------------------------------------ | ----------------------- |
+| `Quality Checks`        | Formato, lint, pruebas unitarias y build                                       | Los comandos habituales |
+| `Database Integrations` | Esquema, migraciones desde una base vacía e integraciones, sobre PostgreSQL 17 | `pnpm test:integration` |
+| `Dependency Audit`      | Avisos de seguridad en dependencias de producción y de desarrollo              | `pnpm audit:deps`       |
+
+La base de CI es un servicio del job: GitHub la crea vacía y la elimina al terminar. No usa secretos ni Neon.
+
+### Pendiente en GitHub
+
+El ruleset `Protect main` solo exige `Quality Checks`. Hasta agregar los otros dos, **un fallo en ellos se ve en el PR, pero no impide el merge**.
+
+Después de integrar este cambio y de verlos en verde en `main`, hay que agregar como checks obligatorios, con esos nombres exactos:
+
+- `Database Integrations`
+- `Dependency Audit`
+
+## Integraciones con PostgreSQL
+
+Hace falta Docker. Se crea una base descartable, se ejecuta todo y se elimina:
+
+```powershell
+docker run -d --name runvista-test-db -e POSTGRES_USER=runvista_test -e POSTGRES_PASSWORD=runvista_test -e POSTGRES_DB=runvista_test -p 127.0.0.1:55432:5432 postgres:17
+$env:TEST_DATABASE_URL = "postgresql://runvista_test:runvista_test@127.0.0.1:55432/runvista_test"
+pnpm test:integration
+docker rm -f -v runvista-test-db
+```
+
+`pnpm test:integration` valida el esquema, genera el cliente de Prisma, marca la base, aplica las migraciones, verifica su estado y ejecuta los scripts. Los descubre solo, así que no hay un listado que mantener:
+
+- `apps/api/tests/*.ts`
+- `apps/api/src/modules/**/*.integration.ts`
+- `apps/api/src/db/smoke-test.ts`
+
+Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec tsx tests/<archivo>`.
+
+## Protección de las bases reales
+
+Estos scripts crean y borran datos. Todos se conectan con `openTestDatabase()`, y una prueba unitaria falla si alguno usa otro camino. No hay ninguna opción para desactivar los controles.
+
+**Antes de conectar** ([test-database.ts](../../apps/api/src/db/test-database.ts)):
+
+- Exige `TEST_DATABASE_URL`. Nunca usa `DATABASE_URL` ni lee `.env`.
+- Rechaza `NODE_ENV=production`.
+- Solo acepta `localhost`, `127.0.0.1` o `[::1]`, con puerto, usuario y contraseña explícitos.
+- El nombre de la base tiene que ser `runvista_test` o `runvista_test_*`.
+- No acepta parámetros. Con `?host=`, `pg` se conecta a otro servidor aunque la URL diga `localhost`.
+
+**Antes de escribir** ([open-test-database.ts](../../apps/api/src/db/open-test-database.ts)): la base tiene que llevar en el servidor el comentario `runvista:disposable-test-database`. Un túnel hace que una base remota parezca local, pero no le agrega esa marca. Solo `pnpm test:integration` la pone, y únicamente si la base no tiene tablas ni otro comentario.
+
+Los comandos de despliegue (`db:deploy`, `db:status`) no cambian: siguen usando `DATABASE_URL`.
+
+## Auditoría de dependencias
+
+`pnpm audit:deps` clasifica cada aviso de `pnpm audit`:
+
+- **Alto o crítico sin excepción:** falla.
+- **Aceptado por excepción:** se informa y no falla.
+- **Moderado, bajo o informativo:** aparece como advertencia y no falla.
+
+Un error de red, del servicio o de formato también falla: una auditoría incompleta no cuenta como satisfactoria. Lo mismo pasa si pnpm oculta avisos con `auditConfig`. Las dependencias de desarrollo se auditan siempre, aunque la configuración de pnpm tenga `production` u `only`.
+
+### Excepciones
+
+Están en [audit-exceptions.json](../../security/audit-exceptions.json). Cada una vale solo para la combinación exacta de aviso (GHSA), paquete, versión y severidad. Un aviso nuevo del mismo paquete, otra versión o una severidad mayor vuelven a fallar.
+
+Para aceptar un aviso:
+
+1. Comprobar que no es explotable en Runvista y que no hay una actualización compatible.
+2. Documentarlo en el [registro de deuda técnica](../product/technical-debt.md), mencionando su GHSA.
+3. Agregar la excepción con el motivo, la referencia y las condiciones de reevaluación. Todos los campos son obligatorios.
+
+Si una excepción deja de usarse, el comando lo avisa para que se quite.

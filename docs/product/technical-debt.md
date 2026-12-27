@@ -29,12 +29,10 @@ Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolve
 | P-2  | Se agota el período de recuperación               | Baja (propuesta) | Límite conocido del diseño    | Media     |
 | H-02 | Iframe promocional de Netlify en OBS              | Media            | Presente en el DOM; no se vio | Media     |
 | H-03 | Avisos de `effect` y `mysql2` por Prisma          | Media            | Abordado; 2 avisos aceptados  | Baja      |
-| H-04 | Integraciones y migraciones fuera de CI           | Media            | Confirmado                    | Alta      |
+| H-04 | Checks nuevos de CI todavía no obligatorios       | Media            | Falta configurar GitHub       | Alta      |
 | H-08 | Cuotas superables por concurrencia                | Baja             | Reproducido                   | Baja      |
 | H-09 | Listado limitado a 50 partidas                    | Baja             | Reproducido                   | Baja      |
-| H-10 | Scripts que no exigen una base local              | Baja             | Confirmado                    | Alta      |
 | H-12 | Documentación desactualizada                      | Baja             | Confirmado, en parte resuelto | Media     |
-| H-13 | `format:check` falla en Windows                   | Baja             | Confirmado                    | Media     |
 
 ## Parte 1. Deuda técnica pospuesta
 
@@ -148,7 +146,7 @@ El detalle y la evidencia original están en la sección 11 de la [auditoría](c
 
 ### H-03. Avisos de seguridad en dependencias
 
-- **Descripción:** abordado para los riesgos relevantes identificados en la rama `fix/dependency-security`, pendiente de integración. De 11 avisos **siguen abiertos 2**, los dos altos y sin críticos.
+- **Descripción:** abordado para los riesgos relevantes identificados e integrado en `main` con el [PR 38](https://github.com/sebamoccagatta/runvista/pull/38) (`f7a1ce5`). De 11 avisos **siguen abiertos 2**, los dos altos y sin críticos.
 - **Confirmación:** los avisos existen. Ninguno tiene una vía de explotación demostrada en Runvista, y la API compilada no carga estos paquetes.
 - **Severidad:** media en la auditoría; los que quedan tienen impacto real bajo. **Prioridad propuesta:** baja.
 - **Referencias:** [auditoría, tercer bloque](current-state-audit.md), [RV-SEC-09](../../SECURITY_AUDIT.md).
@@ -160,17 +158,17 @@ El detalle y la evidencia original están en la sección 11 de la [auditoría](c
 | `effect` 3.20.0, GHSA-7589-6fvf-x4pw | Prisma 7.10.1, la última 7.x estable, fija esa versión. Su configuración no usa `TemplateLiteral` ni recibe datos externos | Prisma publica una 7.x corregida, se migra a Prisma 8 o se usa `effect` en la API |
 | `mysql2` 3.24.4, GHSA-f763-mv98-7rv9 | Prisma 7.10.1 fija esa versión. Solo se usa para conectarse a MySQL                                                        | Se usa MySQL, Prisma publica una 7.x corregida o se migra a Prisma 8              |
 
-También hay que reconsiderarlos si aparece una vía de explotación aplicable. No se fuerzan con overrides ni se cambia Prisma solo para eliminar estos avisos.
+También hay que reconsiderarlos si aparece una vía de explotación aplicable. CI los acepta mediante [excepciones versionadas](../architecture/validation.md#auditoría-de-dependencias), limitadas a esa versión. No se fuerzan con overrides ni se cambia Prisma solo para eliminar estos avisos.
 
 ### H-04. Integraciones y migraciones fuera de CI
 
-- **Descripción:** CI no levanta PostgreSQL, no aplica migraciones y no audita dependencias.
-- **Evidencia:** lectura del workflow. Las integraciones de este bloque se ejecutaron a mano.
+- **Descripción:** CI ya aplica las migraciones, ejecuta las integraciones y audita las dependencias (rama `chore/ci-database-validation`). Falta que esos checks sean obligatorios.
+- **Evidencia:** el ruleset `Protect main` solo exige `Quality Checks`.
 - **Confirmación:** confirmado.
-- **Impacto:** un error en una migración o en una restricción de la base llegaría a `main` con CI en verde.
-- **Severidad:** media. **Prioridad propuesta:** alta.
-- **Resolver cuando:** haya que agregar una migración o cambiar consultas; conviene hacerlo antes. H-10 va primero.
-- **Referencias:** [ci.yml](../../.github/workflows/ci.yml), [integraciones](../../apps/api/tests).
+- **Impacto:** si falla uno de los checks nuevos, se ve en el PR, pero no impide el merge.
+- **Severidad:** media en la auditoría. **Prioridad propuesta:** alta, por el bajo costo.
+- **Resolver cuando:** los checks nuevos hayan corrido en `main`. Los pasos están en [validación](../architecture/validation.md#pendiente-en-github).
+- **Referencias:** [ci.yml](../../.github/workflows/ci.yml), [validación](../architecture/validation.md).
 
 ### H-08. Cuotas superables por concurrencia
 
@@ -192,16 +190,6 @@ También hay que reconsiderarlos si aparece una vía de explotación aplicable. 
 - **Resolver cuando:** una persona se acerque a 50 partidas, o se aumente la cuota de partidas propias.
 - **Referencias:** [run.service.ts](../../apps/api/src/modules/runs/run.service.ts).
 
-### H-10. Scripts que no exigen una base local
-
-- **Descripción:** `run.integration.ts` y `smoke-test.ts` escriben en la base que indique `DATABASE_URL`.
-- **Evidencia:** lectura del código; los demás scripts de la auditoría sí lo comprueban.
-- **Confirmación:** confirmado.
-- **Impacto:** ejecutarlos con una configuración equivocada escribiría en una base real.
-- **Severidad:** baja. **Prioridad propuesta:** alta, por el bajo costo de la corrección.
-- **Resolver cuando:** se vayan a incorporar integraciones a CI (H-04); tiene que resolverse antes.
-- **Referencias:** [run.integration.ts](../../apps/api/src/modules/runs/run.integration.ts), [smoke-test.ts](../../apps/api/src/db/smoke-test.ts).
-
 ### H-12. Documentación desactualizada
 
 - **Descripción:** el README, `apps/web/README.md`, `AGENTS.md` y `security-headers.md` no reflejan el estado actual.
@@ -212,15 +200,14 @@ También hay que reconsiderarlos si aparece una vía de explotación aplicable. 
 - **Resolver cuando:** se sumen colaboradores o se cambie la forma de levantar el proyecto.
 - **Referencias:** [auditoría](current-state-audit.md).
 
-### H-13. `format:check` falla en Windows
+## Cerrados
 
-- **Descripción:** `.gitattributes` no fija LF para `*.css`. Con `core.autocrlf=true`, dos archivos quedan en CRLF y Prettier los rechaza.
-- **Evidencia:** la falla se repite en cada validación local; con LF, ambos archivos cumplen.
-- **Confirmación:** confirmado.
-- **Impacto:** la validación local nunca queda en verde en Windows y puede ocultar otro error de formato. CI no se ve afectado.
-- **Severidad:** baja. **Prioridad propuesta:** media.
-- **Resolver cuando:** se haga un cambio dedicado a la configuración del repositorio.
-- **Referencias:** [index.css](../../apps/web/src/index.css), [overlay-animations.css](../../apps/web/src/runs/overlays/overlay-animations.css).
+Corregidos en la rama `chore/ci-database-validation`.
+
+| ID   | Tema                                 | Resolución                                                                                                              |
+| ---- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| H-10 | Scripts que no exigen una base local | Los 12 scripts comparten una [protección](../architecture/validation.md#protección-de-las-bases-reales) sin excepciones |
+| H-13 | `format:check` falla en Windows      | `.gitattributes` fija LF para `*.css` y `*.html`                                                                        |
 
 ## Otros registros
 
