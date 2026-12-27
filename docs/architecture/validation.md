@@ -52,8 +52,8 @@ pnpm --filter @runvista/api run db:local:seed
 ```
 
 - `db:local:prepare` marca la base como descartable (solo si está vacía), aplica las migraciones y no escribe datos.
-- `db:local:seed` vuelve a crear siempre los mismos datos: 3 usuarios, 5 partidas en distintos estados, Pokémon en equipo, caja y cementerio, medallas y overlays v1 y v2, con y sin enlace de OBS. Borra las tablas de la aplicación antes de insertar, así que solo funciona sobre la base marcada.
-- Imprime dos sesiones locales, del dueño y del colaborador, para probar permisos con dos navegadores. Son descartables y solo sirven para esa base.
+- `db:local:seed` vuelve a crear siempre los mismos datos: 3 usuarios, 5 partidas en distintos estados, Pokémon en equipo, caja y cementerio, medallas y overlays v1 y v2, con y sin enlace de OBS. Borra las tablas de la aplicación antes de insertar, así que solo funciona sobre la base marcada. El borrado y las inserciones van en una sola transacción: si algo falla, quedan los datos anteriores.
+- Imprime dos sesiones locales, del dueño y del colaborador, para probar permisos con dos navegadores. Son descartables y solo sirven para esa base. A diferencia del resto de los datos, se crean con la fecha real de ejecución y duran siete días; volver a sembrar genera otras e invalida las anteriores.
 - Usa SQL parametrizado y las columnas del esquema actual. No se usan los modelos de Prisma, porque un cliente generado con un esquema más nuevo no funciona sobre el anterior.
 
 Para B1, la siembra de E-1 se hace antes de aplicar sus migraciones; esa secuencia se define en ese bloque.
