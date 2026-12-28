@@ -64,10 +64,19 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  // El diseño en edición no se toca: solo se actualiza la lista de diseños guardados.
-  const { review, check, clear, blocked } = useSaveReview(async () => {
+  // Un diseño con cambios no se toca; sin cambios, se muestra lo que quedó guardado.
+  const { review, check, clear, track, blocked } = useSaveReview('overlays', async () => {
     if (runId) {
-      setOverlays(await listRunOverlays(runId));
+      const saved = await listRunOverlays(runId);
+      const current = currentId ? saved.find((item) => item.id === currentId) : saved[0];
+
+      setOverlays(saved);
+
+      if (current && !dirty) {
+        setCurrentId(current.id);
+        setName(current.name);
+        setLayout(current.layout);
+      }
     }
 
     return true;
@@ -256,12 +265,14 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
     clear();
 
     try {
-      const saved = currentId
-        ? await updateRunOverlay(runId, currentId, {
-            name: name.trim(),
-            layout,
-          })
-        : await createRunOverlay(runId, name.trim(), layout);
+      const saved = await track(
+        currentId
+          ? updateRunOverlay(runId, currentId, {
+              name: name.trim(),
+              layout,
+            })
+          : createRunOverlay(runId, name.trim(), layout),
+      );
 
       setOverlays((previous) => {
         const exists = previous.some((item) => item.id === saved.id);
@@ -311,7 +322,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
     clear();
 
     try {
-      await deleteRunOverlay(runId, target.id);
+      await track(deleteRunOverlay(runId, target.id));
       const remaining = overlays.filter((item) => item.id !== target.id);
       const next = remaining[0];
       setOverlays(remaining);

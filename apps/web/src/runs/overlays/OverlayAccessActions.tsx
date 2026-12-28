@@ -27,18 +27,24 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
   const [token, setToken] = useState<string | null>(null);
   const [hasLegacyAccess, setHasLegacyAccess] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [known, setKnown] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const { review, check, clear, blocked } = useSaveReview(async () => {
-    const access = await getObsAccess(runId, overlayId);
+  const { review, check, clear, track, blocked } = useSaveReview(
+    `obs-access:${overlayId}`,
+    async () => {
+      const access = await getObsAccess(runId, overlayId);
 
-    setToken(access.token);
-    setHasLegacyAccess(access.hasLegacyAccess);
+      setToken(access.token);
+      setHasLegacyAccess(access.hasLegacyAccess);
+      setKnown(true);
+      setError(null);
 
-    return true;
-  });
+      return true;
+    },
+  );
 
   useEffect(() => {
     let active = true;
@@ -49,6 +55,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
 
         setToken(result.token);
         setHasLegacyAccess(result.hasLegacyAccess);
+        setKnown(true);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -97,7 +104,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
     setMessage(null);
 
     try {
-      const newToken = await generateObsAccess(runId, overlayId);
+      const newToken = await track(generateObsAccess(runId, overlayId));
 
       setToken(newToken);
       setHasLegacyAccess(false);
@@ -126,7 +133,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
     setMessage(null);
 
     try {
-      await revokeObsAccess(runId, overlayId);
+      await track(revokeObsAccess(runId, overlayId));
 
       setToken(null);
       setHasLegacyAccess(false);
@@ -224,7 +231,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
           <button
             type="button"
             className={primaryButton}
-            disabled={working || loading || blocked || Boolean(error && !token && !hasLegacyAccess)}
+            disabled={working || loading || blocked || !known}
             onClick={() => void handleGenerate()}
           >
             {working

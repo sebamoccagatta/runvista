@@ -43,4 +43,4 @@ El estudio vuelve a ofrecer una acción manual, **Publicar ahora**, junto a la f
 - La acción manual es de recuperación. Usa el mismo `POST /api/runs/:runId/pokemon/publish`, disponible para el dueño y los colaboradores.
 - Publicar guarda un snapshot nuevo y avisa a los overlays conectados. **No confirma que OBS lo haya recibido ni que lo esté mostrando**, y la pantalla lo dice.
 - La API informa solo la versión y la fecha de la última publicación. Con eso, la pantalla distingue tres estados: publicado en tal fecha, nunca publicado y consulta no disponible. No muestra «actualizado» ni «pendiente»: haría falta comparar el equipo con el snapshot, y ese dato no se expone.
-- Mientras hay una publicación en curso no se puede pedir otra. Con `WRITE_OUTCOME_UNKNOWN` se vuelve a consultar la fecha antes de permitir repetirla.
+- Mientras hay una publicación en curso no se puede pedir otra. Con `WRITE_OUTCOME_UNKNOWN`, o si la respuesta se pierde o no se entiende, se vuelve a consultar la fecha antes de permitir repetirla, aunque se haya cambiado de sección.

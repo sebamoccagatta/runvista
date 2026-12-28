@@ -4,7 +4,7 @@ import { Link, Navigate, Outlet, useLocation, useParams } from 'react-router';
 
 import { apiUrl } from '../config/api-url';
 import { getRun, RunApiError } from '../runs/api/runs.api';
-import { useSaveReview } from '../runs/components/use-save-review';
+import { UnsettledWrites, UnsettledWritesContext } from '../runs/components/use-save-review';
 import { RunLiveStatusNotice } from '../runs/live/RunLiveStatusNotice';
 import { useRunLiveUpdates } from '../runs/live/use-run-live-updates';
 import type { StudioContext } from '../runs/studio/studio-context';
@@ -79,6 +79,8 @@ function RunStudio({ id }: { id: string }) {
   const { hash, pathname } = useLocation();
   const [detail, setDetail] = useState<DetailState>({ status: 'loading' });
   const [retryCount, setRetryCount] = useState(0);
+  // Del contenedor: cambiar de sección no pierde un guardado en curso ni levanta su bloqueo.
+  const [unsettledWrites] = useState(() => new UnsettledWrites());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,8 +124,6 @@ function RunStudio({ id }: { id: string }) {
     }
   }, [id]);
 
-  const runReview = useSaveReview(async () => (await refreshRun()) !== null);
-
   // Si otra persona cambia los Pokémon o las medallas, la sección abierta se entera sola. Si le
   // quitan el acceso o se borra la partida, se vuelve a pedir el run y se muestra que ya no está.
   const live = useRunLiveUpdates(detail.status === 'ready' ? id : undefined, handleRetry);
@@ -143,7 +143,7 @@ function RunStudio({ id }: { id: string }) {
   return (
     <StudioShell run={run} isOwner={isOwner}>
       {run ? (
-        <>
+        <UnsettledWritesContext value={unsettledWrites}>
           <RunLiveStatusNotice status={live.status} onRetry={live.retry} />
           <Outlet
             context={
@@ -153,11 +153,10 @@ function RunStudio({ id }: { id: string }) {
                 live,
                 onRunChange: (next) => setDetail({ status: 'ready', run: next }),
                 refreshRun,
-                runReview,
               } satisfies StudioContext
             }
           />
-        </>
+        </UnsettledWritesContext>
       ) : (
         <StudioMain>
           {detail.status === 'loading' && (

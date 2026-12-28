@@ -63,7 +63,9 @@ export function EditPokemonForm({
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
-  const { review, check, clear, blocked } = useSaveReview(onRequery);
+  const { review, check, clear, track, blocked } = useSaveReview('pokemon', onRequery, {
+    resume: false,
+  });
 
   // Antes de pintar: el diálogo no puede cerrarse ni un instante después de empezar a guardar.
   useLayoutEffect(() => {
@@ -154,7 +156,7 @@ export function EditPokemonForm({
     clear();
 
     try {
-      const updated = await updateRunPokemon(pokemon.runId, pokemon.id, changes);
+      const updated = await track(updateRunPokemon(pokemon.runId, pokemon.id, changes));
 
       onUpdated(updated);
     } catch (cause) {

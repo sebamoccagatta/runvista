@@ -60,7 +60,9 @@ export function CreatePokemonForm({
   const [teamSlot, setTeamSlot] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { review, check, clear, blocked } = useSaveReview(onRequery);
+  const { review, check, clear, track, blocked } = useSaveReview('pokemon', onRequery, {
+    resume: false,
+  });
 
   // Antes de pintar: el diálogo no puede cerrarse ni un instante después de empezar a guardar.
   useLayoutEffect(() => {
@@ -127,17 +129,19 @@ export function CreatePokemonForm({
     clear();
 
     try {
-      const pokemon = await createRunPokemon(runId, {
-        speciesId,
-        ...(pokemonId !== null ? { pokemonId } : {}),
-        nickname: nickname.trim() || null,
-        level: parsedLevel,
-        isShiny,
-        pokeBall,
-        heldItem,
-        status,
-        ...(status === 'TEAM' ? { teamSlot } : {}),
-      });
+      const pokemon = await track(
+        createRunPokemon(runId, {
+          speciesId,
+          ...(pokemonId !== null ? { pokemonId } : {}),
+          nickname: nickname.trim() || null,
+          level: parsedLevel,
+          isShiny,
+          pokeBall,
+          heldItem,
+          status,
+          ...(status === 'TEAM' ? { teamSlot } : {}),
+        }),
+      );
 
       resetForm();
       onCreated(pokemon);

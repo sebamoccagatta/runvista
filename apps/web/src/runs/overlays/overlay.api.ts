@@ -1,4 +1,3 @@
-import { apiUrl } from '../../config/api-url';
 import {
   createDefaultOverlayLayout,
   upgradeLayout,
@@ -6,12 +5,8 @@ import {
   type OverlayLayout,
 } from '@runvista/overlay-engine';
 
-import {
-  RATE_LIMITED_MESSAGE,
-  RunApiError,
-  getRejectedWriteMessage,
-  readErrorCode,
-} from '../api/runs.api';
+import { RATE_LIMITED_MESSAGE, RunApiError, getRejectedWriteMessage } from '../api/runs.api';
+import { requestRead, requestWrite, requestWriteWithoutBody } from '../api/transport';
 
 export { createDefaultOverlayLayout };
 
@@ -51,34 +46,12 @@ function isRunOverlay(value: unknown, runId: string): value is RunOverlay {
   );
 }
 
-async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(
-      `HTTP ${response.status}`,
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  if (response.status === 204) {
-    return undefined;
-  }
-
-  return response.json();
-}
-
 function basePath(runId: string): string {
   return `/api/runs/${encodeURIComponent(runId)}/overlays`;
 }
 
 export async function listRunOverlays(runId: string, signal?: AbortSignal): Promise<RunOverlay[]> {
-  const result = await request(basePath(runId), { signal });
+  const result = await requestRead(basePath(runId), signal);
 
   if (
     !isRecord(result) ||
@@ -91,22 +64,22 @@ export async function listRunOverlays(runId: string, signal?: AbortSignal): Prom
   return result.overlays;
 }
 
+function isSavedOverlay(value: unknown, runId: string): value is { overlay: RunOverlay } {
+  return isRecord(value) && isRunOverlay(value.overlay, runId);
+}
+
 export async function createRunOverlay(
   runId: string,
   name: string,
   layout: OverlayLayout,
 ): Promise<RunOverlay> {
-  const result = await request(basePath(runId), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, layout }),
-  });
+  const { overlay } = await requestWrite(
+    basePath(runId),
+    { method: 'POST', body: { name, layout } },
+    (data): data is { overlay: RunOverlay } => isSavedOverlay(data, runId),
+  );
 
-  if (!isRecord(result) || !isRunOverlay(result.overlay, runId)) {
-    throw new Error('Invalid create overlay response');
-  }
-
-  return result.overlay;
+  return overlay;
 }
 
 export async function updateRunOverlay(
@@ -114,25 +87,18 @@ export async function updateRunOverlay(
   overlayId: string,
   input: { name?: string; layout?: OverlayLayout },
 ): Promise<RunOverlay> {
-  const result = await request(`${basePath(runId)}/${encodeURIComponent(overlayId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+  const { overlay } = await requestWrite(
+    `${basePath(runId)}/${encodeURIComponent(overlayId)}`,
+    { method: 'PATCH', body: input },
+    (data): data is { overlay: RunOverlay } =>
+      isSavedOverlay(data, runId) && data.overlay.id === overlayId,
+  );
 
-  if (
-    !isRecord(result) ||
-    !isRunOverlay(result.overlay, runId) ||
-    result.overlay.id !== overlayId
-  ) {
-    throw new Error('Invalid update overlay response');
-  }
-
-  return result.overlay;
+  return overlay;
 }
 
-export async function deleteRunOverlay(runId: string, overlayId: string): Promise<void> {
-  await request(`${basePath(runId)}/${encodeURIComponent(overlayId)}`, {
+export function deleteRunOverlay(runId: string, overlayId: string): Promise<void> {
+  return requestWriteWithoutBody(`${basePath(runId)}/${encodeURIComponent(overlayId)}`, {
     method: 'DELETE',
   });
 }

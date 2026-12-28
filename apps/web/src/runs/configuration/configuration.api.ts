@@ -1,7 +1,6 @@
-import { apiUrl } from '../../config/api-url';
 import { isPokemonGameId } from '@runvista/pokemon';
 
-import { RunApiError, readErrorCode } from '../api/runs.api';
+import { requestRead, requestWrite } from '../api/transport';
 
 export const CHALLENGE_TYPES = ['NORMAL', 'NUZLOCKE', 'RANDOMLOCKE', 'CUSTOM'] as const;
 
@@ -56,70 +55,50 @@ function isConfiguration(value: unknown): value is RunConfiguration {
   );
 }
 
-async function request(runId: string, options: RequestInit): Promise<RunConfiguration | null> {
-  const response = await fetch(apiUrl(`/api/runs/${encodeURIComponent(runId)}/configuration`), {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-  });
+const configurationPath = (runId: string) => `/api/runs/${encodeURIComponent(runId)}/configuration`;
 
-  if (!response.ok) {
-    throw new RunApiError(
-      `La API respondió con HTTP ${response.status}`,
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  const payload: unknown = await response.json();
-
-  if (
-    typeof payload !== 'object' ||
-    payload === null ||
-    Array.isArray(payload) ||
-    !('configuration' in payload)
-  ) {
-    throw new Error('Invalid configuration response');
-  }
-
-  const configuration = payload.configuration;
-
-  if (configuration === null) {
-    return null;
-  }
-
-  if (!isConfiguration(configuration) || configuration.runId !== runId) {
-    throw new Error('Invalid configuration response');
-  }
-
-  return configuration;
+function hasConfiguration(value: unknown): value is { configuration: unknown } {
+  return typeof value === 'object' && value !== null && 'configuration' in value;
 }
 
-export function getRunConfiguration(
+function isSavedConfiguration(
+  value: unknown,
+  runId: string,
+): value is { configuration: RunConfiguration } {
+  return (
+    hasConfiguration(value) &&
+    isConfiguration(value.configuration) &&
+    value.configuration.runId === runId
+  );
+}
+
+/** `null`: la partida todavía no tiene juego. */
+export async function getRunConfiguration(
   runId: string,
   signal?: AbortSignal,
 ): Promise<RunConfiguration | null> {
-  return request(runId, {
-    method: 'GET',
-    signal,
-  });
+  const payload = await requestRead(configurationPath(runId), signal);
+
+  if (hasConfiguration(payload) && payload.configuration === null) {
+    return null;
+  }
+
+  if (!isSavedConfiguration(payload, runId)) {
+    throw new Error('Invalid configuration response');
+  }
+
+  return payload.configuration;
 }
 
 export async function saveRunConfiguration(
   runId: string,
   input: SaveRunConfigurationInput,
 ): Promise<RunConfiguration> {
-  const configuration = await request(runId, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  });
-
-  if (!configuration) {
-    throw new Error('Invalid save configuration response');
-  }
+  const { configuration } = await requestWrite(
+    configurationPath(runId),
+    { method: 'PUT', body: input },
+    (data): data is { configuration: RunConfiguration } => isSavedConfiguration(data, runId),
+  );
 
   return configuration;
 }

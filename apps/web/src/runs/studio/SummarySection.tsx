@@ -17,7 +17,7 @@ import { LeaveRunDialog } from '../collaborators/LeaveRunDialog';
 import { DeleteRunDialog } from '../components/DeleteRunDialog';
 import { RunForm, type RunFormValues } from '../components/RunForm';
 import { SaveReviewNotice } from '../components/SaveReviewNotice';
-import type { useSaveReview } from '../components/use-save-review';
+import { useSaveReview } from '../components/use-save-review';
 import { CHALLENGE_LABELS, getRunConfiguration } from '../configuration/configuration.api';
 import { RouteMotif } from '../library/RouteMotif';
 import { LIBRARY_STATUS_COLORS } from '../library/status-colors';
@@ -121,8 +121,9 @@ function SectionLink({
 }
 
 export function SummarySection() {
-  const { run, isOwner, live, onRunChange, runReview } = useStudio();
+  const { run, isOwner, live, onRunChange, refreshRun } = useStudio();
   const navigate = useNavigate();
+  const runReview = useSaveReview('run', async () => (await refreshRun()) !== null);
 
   const [gameInfo, setGameInfo] = useState<GameInfo>({ status: 'loading' });
 
@@ -198,7 +199,7 @@ export function SummarySection() {
   function handleSave(values: RunFormValues) {
     return attempt(
       async () => {
-        onRunChange({ ...run, ...(await updateRun(run.id, values)) });
+        onRunChange({ ...run, ...(await runReview.track(updateRun(run.id, values))) });
         setAction(null);
       },
       (error) => getRunErrorMessage(error, 'update'),
@@ -208,7 +209,7 @@ export function SummarySection() {
   function handleDelete() {
     return attempt(
       async () => {
-        await deleteRun(run.id);
+        await runReview.track(deleteRun(run.id));
         navigate('/app', { replace: true });
       },
       (error) => getRunErrorMessage(error, 'delete'),
@@ -217,7 +218,7 @@ export function SummarySection() {
 
   function handleLeave() {
     return attempt(async () => {
-      await leaveRun(run.id);
+      await runReview.track(leaveRun(run.id));
       navigate('/app', { replace: true });
     }, getLeaveErrorMessage);
   }

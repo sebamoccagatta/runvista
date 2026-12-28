@@ -41,7 +41,7 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
   const [published, setPublished] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { review, check, clear, blocked } = useSaveReview(async () => {
+  const { review, check, clear, track, blocked } = useSaveReview('publication', async () => {
     const current = await getTeamPublication(runId);
 
     setPublication((previous) => latest(previous, current));
@@ -80,7 +80,7 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
     clear();
 
     try {
-      const result = await publishTeam(runId);
+      const result = await track(publishTeam(runId));
 
       setPublication((previous) => latest(previous, result));
       setLoadFailed(false);

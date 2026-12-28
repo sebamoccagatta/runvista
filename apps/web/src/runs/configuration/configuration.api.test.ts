@@ -163,7 +163,7 @@ describe('Run configuration API', () => {
         gameId: 'y',
         challengeType: 'NORMAL',
       }),
-    ).rejects.toThrow('Invalid save configuration response');
+    ).rejects.toMatchObject({ code: 'WRITE_OUTCOME_UNKNOWN' });
   });
 
   it('returns a RunApiError for unauthorized saves', async () => {

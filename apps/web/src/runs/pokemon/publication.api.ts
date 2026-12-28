@@ -1,53 +1,50 @@
-import { apiUrl } from '../../config/api-url';
-import { RunApiError, getRejectedWriteMessage, readErrorCode } from '../api/runs.api';
+import { RunApiError, getRejectedWriteMessage } from '../api/runs.api';
+import { requestRead, requestWrite } from '../api/transport';
 
 /** Última vez que el equipo se publicó en OBS; `null` si nunca se publicó. */
 export type TeamPublication = { version: number; publishedAt: string } | null;
 
-async function request(path: string, options: RequestInit): Promise<TeamPublication> {
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(
-      `La API respondió con HTTP ${response.status}`,
-      response.status,
-      await readErrorCode(response),
-    );
+function isPublicationResponse(value: unknown): value is { publication: TeamPublication } {
+  if (typeof value !== 'object' || value === null || !('publication' in value)) {
+    return false;
   }
 
-  const body = (await response.json()) as { publication?: unknown };
-  const publication = body.publication;
+  const { publication } = value;
 
-  if (publication === null) {
-    return null;
-  }
+  return (
+    publication === null ||
+    (typeof publication === 'object' &&
+      'version' in publication &&
+      typeof publication.version === 'number' &&
+      'publishedAt' in publication &&
+      typeof publication.publishedAt === 'string')
+  );
+}
 
-  if (
-    typeof publication !== 'object' ||
-    !('version' in publication) ||
-    typeof publication.version !== 'number' ||
-    !('publishedAt' in publication) ||
-    typeof publication.publishedAt !== 'string'
-  ) {
+export async function getTeamPublication(
+  runId: string,
+  signal?: AbortSignal,
+): Promise<TeamPublication> {
+  const payload = await requestRead(
+    `/api/runs/${encodeURIComponent(runId)}/pokemon/publication`,
+    signal,
+  );
+
+  if (!isPublicationResponse(payload)) {
     throw new Error('Invalid publication response');
   }
 
-  return { version: publication.version, publishedAt: publication.publishedAt };
+  return payload.publication;
 }
 
-export function getTeamPublication(runId: string, signal?: AbortSignal): Promise<TeamPublication> {
-  return request(`/api/runs/${encodeURIComponent(runId)}/pokemon/publication`, {
-    method: 'GET',
-    signal,
-  });
-}
+export async function publishTeam(runId: string): Promise<TeamPublication> {
+  const { publication } = await requestWrite(
+    `/api/runs/${encodeURIComponent(runId)}/pokemon/publish`,
+    { method: 'POST' },
+    isPublicationResponse,
+  );
 
-export function publishTeam(runId: string): Promise<TeamPublication> {
-  return request(`/api/runs/${encodeURIComponent(runId)}/pokemon/publish`, { method: 'POST' });
+  return publication;
 }
 
 export function getPublicationErrorMessage(error: unknown): string {

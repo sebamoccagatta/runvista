@@ -9,7 +9,6 @@ import { formatRunDate, primaryButton, secondaryButton } from '../types';
 
 import {
   buildInvitationUrl,
-  CollaboratorApiError,
   createInvitation,
   listCollaborators,
   removeCollaborator,
@@ -31,7 +30,7 @@ function getActionError(error: unknown): string {
     return rejected;
   }
 
-  if (error instanceof CollaboratorApiError) {
+  if (error instanceof RunApiError) {
     if (error.code === 'RUN_FULL') {
       return 'Esta partida ya tiene el máximo de colaboradores.';
     }
@@ -63,7 +62,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { review, check, clear, blocked } = useSaveReview(async () => {
+  const { review, check, clear, track, blocked } = useSaveReview('collaborators', async () => {
     setData(await listCollaborators(runId));
 
     return true;
@@ -107,7 +106,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
     setCopied(false);
 
     try {
-      setCreated(await createInvitation(runId));
+      setCreated(await track(createInvitation(runId)));
       await refresh();
     } catch (cause) {
       if (isWriteOutcomeUnknown(cause)) {
@@ -140,7 +139,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
     clear();
 
     try {
-      await revokeInvitation(runId, invitationId);
+      await track(revokeInvitation(runId, invitationId));
 
       // El enlace recién creado deja de servir: no lo seguimos mostrando.
       if (created?.invitationId === invitationId) {
@@ -176,7 +175,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
     clear();
 
     try {
-      await removeCollaborator(runId, userId);
+      await track(removeCollaborator(runId, userId));
     } catch (cause) {
       if (isWriteOutcomeUnknown(cause)) {
         await check();

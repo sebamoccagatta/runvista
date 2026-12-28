@@ -1,6 +1,5 @@
 import { useOutletContext } from 'react-router';
 
-import type { useSaveReview } from '../components/use-save-review';
 import type { RunLiveVersions } from '../live/use-run-live-updates';
 import type { Run } from '../types';
 
@@ -16,11 +15,6 @@ export interface StudioContext {
    * cuando ya no existe o venció la sesión, el contenedor pasa a mostrarlo.
    */
   refreshRun: () => Promise<Run | null>;
-  /**
-   * Edición, eliminación o salida con resultado desconocido. Es del contenedor para que cambiar de
-   * sección no levante el bloqueo sin haber vuelto a consultar la partida.
-   */
-  runReview: ReturnType<typeof useSaveReview>;
 }
 
 export function useStudio(): StudioContext {

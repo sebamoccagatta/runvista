@@ -184,9 +184,9 @@ describe('Run Pokemon API', () => {
       }),
     );
 
-    await expect(createRunPokemon(runId, { speciesId: 658 })).rejects.toThrow(
-      'Invalid Pokemon response',
-    );
+    await expect(createRunPokemon(runId, { speciesId: 658 })).rejects.toMatchObject({
+      code: 'WRITE_OUTCOME_UNKNOWN',
+    });
   });
 
   it('rejects Pokemon from another run', async () => {
@@ -237,7 +237,7 @@ describe('Run Pokemon API', () => {
       updateRunPokemon(runId, pokemonId, {
         level: 50,
       }),
-    ).rejects.toThrow('Invalid Pokemon response');
+    ).rejects.toMatchObject({ code: 'WRITE_OUTCOME_UNKNOWN' });
   });
 
   it('translates occupied team slots', () => {

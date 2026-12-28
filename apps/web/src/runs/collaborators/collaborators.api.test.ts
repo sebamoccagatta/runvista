@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { RunApiError } from '../api/runs.api';
 import {
   acceptInvitation,
   buildInvitationUrl,
-  CollaboratorApiError,
   createInvitation,
   isInvitationToken,
   leaveRun,
@@ -102,14 +102,16 @@ describe('createInvitation', () => {
       json({ invitationId, token: 'short', expiresAt: '2026-12-06T12:00:00.000Z' }, 201),
     );
 
-    await expect(createInvitation(runId)).rejects.toThrow('Invalid invitation response');
+    await expect(createInvitation(runId)).rejects.toMatchObject({
+      code: 'WRITE_OUTCOME_UNKNOWN',
+    });
   });
 
   it('keeps the reason the API gave', async () => {
     fetchMock.mockResolvedValue(json({ error: 'RUN_FULL' }, 409));
 
     await expect(createInvitation(runId)).rejects.toMatchObject({
-      name: 'CollaboratorApiError',
+      name: 'RunApiError',
       status: 409,
       code: 'RUN_FULL',
     });
@@ -120,9 +122,9 @@ describe('createInvitation', () => {
 
     const error = await createInvitation(runId).catch((cause: unknown) => cause);
 
-    expect(error).toBeInstanceOf(CollaboratorApiError);
-    expect((error as CollaboratorApiError).code).toBeNull();
-    expect((error as CollaboratorApiError).status).toBe(500);
+    expect(error).toBeInstanceOf(RunApiError);
+    expect((error as RunApiError).code).toBe('WRITE_OUTCOME_UNKNOWN');
+    expect((error as RunApiError).status).toBe(500);
   });
 });
 

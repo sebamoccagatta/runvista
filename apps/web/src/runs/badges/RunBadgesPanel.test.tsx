@@ -144,6 +144,41 @@ describe('RunBadgesPanel', () => {
     expect(setRunBadge).toHaveBeenCalledTimes(1);
   });
 
+  it('reads again when a second badge ends unconfirmed during the first check', async () => {
+    const unknown = new RunApiError('Unknown', 0, 'WRITE_OUTCOME_UNKNOWN');
+    const cascade = (obtained = false) =>
+      badge({ key: 'kanto-cascade', name: 'Medalla Cascada', obtained });
+    let failSecond = () => {};
+    let answerFirstCheck = () => {};
+
+    vi.mocked(setRunBadge)
+      .mockRejectedValueOnce(unknown)
+      .mockReturnValueOnce(new Promise((_, reject) => (failSecond = () => reject(unknown))));
+    vi.mocked(getRunBadges)
+      .mockResolvedValueOnce(configured([badge(), cascade()]))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirstCheck = () => resolve(configured([badge({ obtained: true }), cascade()]));
+        }),
+      )
+      .mockResolvedValueOnce(configured([badge({ obtained: true }), cascade(true)]));
+
+    render(<RunBadgesPanel runId={runId} />);
+
+    const second = await screen.findByRole('button', { name: /Medalla Cascada/ });
+
+    fireEvent.click(screen.getByRole('button', { name: /Medalla Roca/ }));
+    fireEvent.click(second);
+    await screen.findByText(/Estamos consultando/);
+    failSecond();
+    await Promise.resolve();
+    answerFirstCheck();
+
+    expect(await screen.findByText(/son las que figuran guardadas ahora/)).toBeTruthy();
+    expect(second.getAttribute('aria-pressed')).toBe('true');
+    expect(getRunBadges).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
     ['DATABASE_BUSY', /base de datos está ocupada y no se guardó nada/],
     ['WRITES_PAUSED', /cambios están pausados temporalmente y no se guardó nada/],

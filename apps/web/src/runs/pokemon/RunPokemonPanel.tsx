@@ -287,9 +287,14 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
     return true;
   }
 
-  const moveReview = useSaveReview(requeryPokemon);
+  const moveReview = useSaveReview('pokemon', requeryPokemon);
 
   function handleCreated(created: RunPokemon) {
+    // Cambiar de pestaña traería de vuelta a quien ya se fue a otra sección.
+    if (!moveReview.isMounted()) {
+      return;
+    }
+
     // Un aviso en vivo pudo traerlo antes que la respuesta.
     setPokemon((current) => [...current.filter((item) => item.id !== created.id), created]);
     setActionError(null);
@@ -313,7 +318,7 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
     moveReview.clear();
 
     try {
-      const updated = await moveRunPokemon(runId, currentPokemon.id, input);
+      const updated = await moveReview.track(moveRunPokemon(runId, currentPokemon.id, input));
 
       setPokemon((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     } catch (error) {
@@ -382,7 +387,12 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
         description="Tu equipo, tu caja y los que quedaron en el camino."
         action={
           ready && (
-            <button type="button" className={primaryButton} onClick={() => setRegistering(true)}>
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={moveReview.blocked}
+              onClick={() => setRegistering(true)}
+            >
               <Icon name="plus" className="size-4" /> Registrar Pokémon
             </button>
           )

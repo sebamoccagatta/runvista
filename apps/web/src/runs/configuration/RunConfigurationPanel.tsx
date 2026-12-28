@@ -51,10 +51,29 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // Si se salió de la sección, lo que se había elegido ya no está para compararlo.
+  const [submitted, setSubmitted] = useState(false);
 
-  // Solo actualiza lo guardado: lo que la persona escribió sigue en el formulario.
-  const { review, check, clear, blocked } = useSaveReview(async () => {
-    setConfiguration(await getRunConfiguration(runId));
+  function showSaved(result: RunConfiguration | null) {
+    setGameId(result?.gameId ?? '');
+    setChallengeType(result?.challengeType ?? 'NORMAL');
+    setLevelCapIncrease(String(result?.levelCapIncrease ?? 0));
+  }
+
+  const untouched =
+    gameId === (configuration?.gameId ?? '') &&
+    challengeType === (configuration?.challengeType ?? 'NORMAL') &&
+    levelCapIncrease === String(configuration?.levelCapIncrease ?? 0);
+
+  // Lo que la persona escribió sigue en el formulario; sin cambios, muestra lo guardado.
+  const { review, check, clear, track, blocked } = useSaveReview('configuration', async () => {
+    const result = await getRunConfiguration(runId);
+
+    setConfiguration(result);
+
+    if (untouched) {
+      showSaved(result);
+    }
 
     return true;
   });
@@ -67,9 +86,7 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
         if (controller.signal.aborted) return;
 
         setConfiguration(result);
-        setGameId(result?.gameId ?? '');
-        setChallengeType(result?.challengeType ?? 'NORMAL');
-        setLevelCapIncrease(String(result?.levelCapIncrease ?? 0));
+        showSaved(result);
         setError(null);
         setSaved(false);
         setLoadState('ready');
@@ -102,16 +119,19 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
     }
 
     setSaving(true);
+    setSubmitted(true);
     setError(null);
     setSaved(false);
     clear();
 
     try {
-      const result = await saveRunConfiguration(runId, {
-        gameId,
-        challengeType,
-        levelCapIncrease: increase,
-      });
+      const result = await track(
+        saveRunConfiguration(runId, {
+          gameId,
+          challengeType,
+          levelCapIncrease: increase,
+        }),
+      );
 
       setConfiguration(result);
       setSaved(true);
@@ -283,9 +303,11 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
             )}
 
             <SaveReviewNotice review={review} onCheck={() => void check()}>
-              {matchesSaved
-                ? 'La partida ya tiene esta configuración: no hace falta guardarla otra vez.'
-                : 'La partida todavía no tiene esta configuración. Conservamos lo que elegiste: si querés, podés guardarla otra vez.'}
+              {!submitted
+                ? 'Esta es la configuración guardada ahora. Revisala antes de volver a cambiarla.'
+                : matchesSaved
+                  ? 'La partida ya tiene esta configuración: no hace falta guardarla otra vez.'
+                  : 'La partida todavía no tiene esta configuración. Conservamos lo que elegiste: si querés, podés guardarla otra vez.'}
             </SaveReviewNotice>
 
             {saved && (

@@ -77,7 +77,7 @@ export function RunBadgesPanel({
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
 
-  const { review, check, clear, blocked } = useSaveReview(async () => {
+  const { review, check, clear, track, blocked } = useSaveReview('badges', async () => {
     setState(await getRunBadges(runId));
 
     return true;
@@ -131,7 +131,7 @@ export function RunBadgesPanel({
     clear();
 
     try {
-      const result = await setRunBadge(runId, badge.key, next);
+      const result = await track(setRunBadge(runId, badge.key, next));
 
       setState((current) =>
         current?.configured

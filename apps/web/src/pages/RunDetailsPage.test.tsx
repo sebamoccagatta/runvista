@@ -671,6 +671,7 @@ describe('resumen: salir de la partida', () => {
     vi.mocked(getRun)
       .mockResolvedValueOnce(collaboratorRun)
       .mockRejectedValueOnce(new Error('network'))
+      .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValue(collaboratorRun);
 
     const dialog = await openLeave();

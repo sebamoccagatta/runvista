@@ -1,5 +1,5 @@
-import { apiUrl } from '../../config/api-url';
-import { RunApiError, getRejectedWriteMessage, readErrorCode } from '../api/runs.api';
+import { RunApiError, getRejectedWriteMessage } from '../api/runs.api';
+import { requestRead, requestWrite, requestWriteWithoutBody } from '../api/transport';
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -24,21 +24,7 @@ function isValidToken(value: unknown): value is string {
 }
 
 export async function getObsAccess(runId: string, overlayId: string): Promise<ObsAccessStatus> {
-  const response = await fetch(apiUrl(accessPath(runId, overlayId)), {
-    method: 'GET',
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(
-      'No pudimos consultar el enlace para OBS',
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  const data: unknown = await response.json();
+  const data = await requestRead(accessPath(runId, overlayId));
 
   if (!isRecord(data)) {
     throw new Error('Invalid OBS access response');
@@ -67,44 +53,22 @@ export async function getObsAccess(runId: string, overlayId: string): Promise<Ob
   };
 }
 
-export async function generateObsAccess(runId: string, overlayId: string): Promise<string> {
-  const response = await fetch(apiUrl(accessPath(runId, overlayId)), {
-    method: 'POST',
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(
-      'No pudimos generar el enlace para OBS',
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  const data: unknown = await response.json();
-
-  if (!isRecord(data) || !isValidToken(data.token)) {
-    throw new Error('Invalid OBS token response');
-  }
-
-  return data.token;
+function isGeneratedAccess(value: unknown): value is { token: string } {
+  return isRecord(value) && isValidToken(value.token);
 }
 
-export async function revokeObsAccess(runId: string, overlayId: string): Promise<void> {
-  const response = await fetch(apiUrl(accessPath(runId, overlayId)), {
-    method: 'DELETE',
-    credentials: 'include',
-    cache: 'no-store',
-  });
+export async function generateObsAccess(runId: string, overlayId: string): Promise<string> {
+  const { token } = await requestWrite(
+    accessPath(runId, overlayId),
+    { method: 'POST' },
+    isGeneratedAccess,
+  );
 
-  if (!response.ok) {
-    throw new RunApiError(
-      'No pudimos revocar el acceso para OBS',
-      response.status,
-      await readErrorCode(response),
-    );
-  }
+  return token;
+}
+
+export function revokeObsAccess(runId: string, overlayId: string): Promise<void> {
+  return requestWriteWithoutBody(accessPath(runId, overlayId), { method: 'DELETE' });
 }
 
 export function getObsAccessErrorMessage(error: unknown): string {

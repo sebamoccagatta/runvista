@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RunApiError } from '../api/runs.api';
 import {
-  CollaboratorApiError,
   createInvitation,
   listCollaborators,
   removeCollaborator,
@@ -66,7 +65,7 @@ afterEach(() => {
 describe('CollaboratorsPanel', () => {
   it('reads the lists again when the result of an invitation is unknown', async () => {
     vi.mocked(createInvitation).mockRejectedValue(
-      new CollaboratorApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
+      new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
     );
     vi.mocked(listCollaborators).mockResolvedValueOnce(empty).mockResolvedValueOnce(withPeople);
 
@@ -204,7 +203,7 @@ describe('CollaboratorsPanel', () => {
     ['RUN_FULL', 'Esta partida ya tiene el máximo de colaboradores.'],
     ['TOO_MANY_INVITATIONS', 'Ya hay demasiadas invitaciones pendientes'],
   ])('explains the %s limit', async (code, message) => {
-    vi.mocked(createInvitation).mockRejectedValue(new CollaboratorApiError('Conflict', 409, code));
+    vi.mocked(createInvitation).mockRejectedValue(new RunApiError('Conflict', 409, code));
 
     render(<CollaboratorsPanel runId={runId} />);
 

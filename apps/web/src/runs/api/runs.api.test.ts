@@ -172,7 +172,7 @@ describe('Runs API', () => {
         title: 'Pokémon Y',
         description: null,
       }),
-    ).rejects.toThrow('Invalid create run response');
+    ).rejects.toMatchObject({ code: 'WRITE_OUTCOME_UNKNOWN' });
   });
 
   it('validates run status values', () => {

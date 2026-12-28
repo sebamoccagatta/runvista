@@ -19,10 +19,13 @@ export function SaveReviewNotice({ review, onCheck, children }: SaveReviewNotice
   return (
     <div role="alert" className="rounded-xl border border-brand/40 bg-surface-raised p-4 text-sm">
       <p className="font-semibold text-text-primary">
-        No pudimos confirmar si el último cambio se guardó.
+        {review === 'saving'
+          ? 'El último cambio todavía se está guardando.'
+          : 'No pudimos confirmar si el último cambio se guardó.'}
       </p>
 
       <div className="mt-1 leading-6 text-text-secondary">
+        {review === 'saving' && 'Cuando termine, volvemos a consultar los datos.'}
         {review === 'checking' && 'Estamos consultando los datos actuales…'}
         {review === 'failed' &&
           'Tampoco pudimos consultar los datos actuales. Hay que revisarlos antes de repetirlo.'}

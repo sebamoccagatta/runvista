@@ -1,5 +1,4 @@
-import { apiUrl } from '../../config/api-url';
-import { RunApiError } from '../api/runs.api';
+import { requestRead, requestWrite, requestWriteWithoutBody } from '../api/transport';
 
 export interface Collaborator {
   userId: string;
@@ -30,14 +29,6 @@ export interface InvitationPreview {
   ownerName: string;
 }
 
-/** Error de la API con el código que explica el motivo, por ejemplo `ALREADY_MEMBER`. */
-export class CollaboratorApiError extends RunApiError {
-  constructor(message: string, status: number, code: string | null) {
-    super(message, status, code);
-    this.name = 'CollaboratorApiError';
-  }
-}
-
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
 export function isInvitationToken(value: string): boolean {
@@ -51,38 +42,6 @@ export function buildInvitationUrl(token: string, origin: string): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-async function readErrorCode(response: Response): Promise<string | null> {
-  try {
-    const body: unknown = await response.json();
-
-    return isRecord(body) && typeof body.error === 'string' ? body.error : null;
-  } catch {
-    return null;
-  }
-}
-
-async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new CollaboratorApiError(
-      `La API respondió con HTTP ${response.status}`,
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  if (response.status === 204) {
-    return undefined;
-  }
-
-  return response.json();
 }
 
 function isCollaborator(value: unknown): value is Collaborator {
@@ -103,14 +62,28 @@ function isPendingInvitation(value: unknown): value is PendingInvitation {
   );
 }
 
+function isCreatedInvitation(value: unknown): value is CreatedInvitation {
+  return (
+    isRecord(value) &&
+    typeof value.invitationId === 'string' &&
+    typeof value.token === 'string' &&
+    isInvitationToken(value.token) &&
+    typeof value.expiresAt === 'string'
+  );
+}
+
+function isAcceptedInvitation(value: unknown): value is { runId: string } {
+  return isRecord(value) && typeof value.runId === 'string';
+}
+
+const runPath = (runId: string) => `/api/runs/${encodeURIComponent(runId)}`;
+const invitationPath = (token: string) => `/api/invitations/${encodeURIComponent(token)}`;
+
 export async function listCollaborators(
   runId: string,
   signal?: AbortSignal,
 ): Promise<CollaboratorsState> {
-  const data = await request(`/api/runs/${encodeURIComponent(runId)}/collaborators`, {
-    method: 'GET',
-    signal,
-  });
+  const data = await requestRead(`${runPath(runId)}/collaborators`, signal);
 
   if (
     !isRecord(data) ||
@@ -126,49 +99,37 @@ export async function listCollaborators(
 }
 
 export async function createInvitation(runId: string): Promise<CreatedInvitation> {
-  const data = await request(`/api/runs/${encodeURIComponent(runId)}/invitations`, {
-    method: 'POST',
+  const { invitationId, token, expiresAt } = await requestWrite(
+    `${runPath(runId)}/invitations`,
+    { method: 'POST' },
+    isCreatedInvitation,
+  );
+
+  return { invitationId, token, expiresAt };
+}
+
+export function revokeInvitation(runId: string, invitationId: string): Promise<void> {
+  return requestWriteWithoutBody(
+    `${runPath(runId)}/invitations/${encodeURIComponent(invitationId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function removeCollaborator(runId: string, userId: string): Promise<void> {
+  return requestWriteWithoutBody(`${runPath(runId)}/collaborators/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
   });
-
-  if (
-    !isRecord(data) ||
-    typeof data.invitationId !== 'string' ||
-    typeof data.token !== 'string' ||
-    !isInvitationToken(data.token) ||
-    typeof data.expiresAt !== 'string'
-  ) {
-    throw new Error('Invalid invitation response');
-  }
-
-  return { invitationId: data.invitationId, token: data.token, expiresAt: data.expiresAt };
 }
 
-export async function revokeInvitation(runId: string, invitationId: string): Promise<void> {
-  await request(
-    `/api/runs/${encodeURIComponent(runId)}/invitations/${encodeURIComponent(invitationId)}`,
-    { method: 'DELETE' },
-  );
-}
-
-export async function removeCollaborator(runId: string, userId: string): Promise<void> {
-  await request(
-    `/api/runs/${encodeURIComponent(runId)}/collaborators/${encodeURIComponent(userId)}`,
-    { method: 'DELETE' },
-  );
-}
-
-export async function leaveRun(runId: string): Promise<void> {
-  await request(`/api/runs/${encodeURIComponent(runId)}/leave`, { method: 'POST' });
+export function leaveRun(runId: string): Promise<void> {
+  return requestWriteWithoutBody(`${runPath(runId)}/leave`, { method: 'POST' });
 }
 
 export async function previewInvitation(
   token: string,
   signal?: AbortSignal,
 ): Promise<InvitationPreview> {
-  const data = await request(`/api/invitations/${encodeURIComponent(token)}`, {
-    method: 'GET',
-    signal,
-  });
+  const data = await requestRead(invitationPath(token), signal);
 
   if (!isRecord(data) || typeof data.runTitle !== 'string' || typeof data.ownerName !== 'string') {
     throw new Error('Invalid invitation preview response');
@@ -178,13 +139,11 @@ export async function previewInvitation(
 }
 
 export async function acceptInvitation(token: string): Promise<{ runId: string }> {
-  const data = await request(`/api/invitations/${encodeURIComponent(token)}/accept`, {
-    method: 'POST',
-  });
+  const { runId } = await requestWrite(
+    `${invitationPath(token)}/accept`,
+    { method: 'POST' },
+    isAcceptedInvitation,
+  );
 
-  if (!isRecord(data) || typeof data.runId !== 'string') {
-    throw new Error('Invalid accept invitation response');
-  }
-
-  return { runId: data.runId };
+  return { runId };
 }

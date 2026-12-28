@@ -1,15 +1,10 @@
-import { apiUrl } from '../../config/api-url';
 import { isHeldItemKey } from '@runvista/pokemon/held-items';
 import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
-import {
-  RATE_LIMITED_MESSAGE,
-  RunApiError,
-  getRejectedWriteMessage,
-  readErrorCode,
-} from '../api/runs.api';
+import { RATE_LIMITED_MESSAGE, RunApiError, getRejectedWriteMessage } from '../api/runs.api';
+import { requestRead, requestWrite } from '../api/transport';
 
 export const POKEMON_STATUSES = ['TEAM', 'BOX', 'FAINTED'] as const;
 
@@ -118,24 +113,6 @@ export function isRunPokemon(value: unknown): value is RunPokemon {
   );
 }
 
-async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(
-      `La API respondió con HTTP ${response.status}`,
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  return response.json();
-}
-
 function getPokemonPath(runId: string): string {
   return `/api/runs/${encodeURIComponent(runId)}/pokemon`;
 }
@@ -144,30 +121,30 @@ function getPokemonItemPath(runId: string, pokemonId: string): string {
   return `${getPokemonPath(runId)}/${encodeURIComponent(pokemonId)}`;
 }
 
-function parsePokemonResponse(response: unknown, runId: string): RunPokemon {
-  if (
-    typeof response !== 'object' ||
-    response === null ||
-    Array.isArray(response) ||
-    !('pokemon' in response)
-  ) {
-    throw new Error('Invalid Pokemon response');
-  }
-
-  const pokemon = response.pokemon;
-
-  if (!isRunPokemon(pokemon) || pokemon.runId !== runId) {
-    throw new Error('Invalid Pokemon response');
-  }
+/** Pide guardar un Pokémon y comprueba que la respuesta sea de esa partida y de ese Pokémon. */
+async function savePokemon(
+  runId: string,
+  path: string,
+  request: { method: 'POST' | 'PATCH'; body: unknown },
+  pokemonId?: string,
+): Promise<RunPokemon> {
+  const { pokemon } = await requestWrite(
+    path,
+    request,
+    (data): data is { pokemon: RunPokemon } =>
+      typeof data === 'object' &&
+      data !== null &&
+      'pokemon' in data &&
+      isRunPokemon(data.pokemon) &&
+      data.pokemon.runId === runId &&
+      (pokemonId === undefined || data.pokemon.id === pokemonId),
+  );
 
   return pokemon;
 }
 
 export async function listRunPokemon(runId: string, signal?: AbortSignal): Promise<RunPokemon[]> {
-  const response = await request(getPokemonPath(runId), {
-    method: 'GET',
-    signal,
-  });
+  const response = await requestRead(getPokemonPath(runId), signal);
 
   if (
     typeof response !== 'object' ||
@@ -183,63 +160,34 @@ export async function listRunPokemon(runId: string, signal?: AbortSignal): Promi
   return response.pokemon;
 }
 
-export async function createRunPokemon(
-  runId: string,
-  input: CreatePokemonInput,
-): Promise<RunPokemon> {
-  const response = await request(getPokemonPath(runId), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  });
-
-  return parsePokemonResponse(response, runId);
+export function createRunPokemon(runId: string, input: CreatePokemonInput): Promise<RunPokemon> {
+  return savePokemon(runId, getPokemonPath(runId), { method: 'POST', body: input });
 }
 
-export async function updateRunPokemon(
+export function updateRunPokemon(
   runId: string,
   pokemonId: string,
   input: UpdatePokemonInput,
 ): Promise<RunPokemon> {
-  const response = await request(getPokemonItemPath(runId, pokemonId), {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  });
-
-  const pokemon = parsePokemonResponse(response, runId);
-
-  if (pokemon.id !== pokemonId) {
-    throw new Error('Invalid Pokemon response');
-  }
-
-  return pokemon;
+  return savePokemon(
+    runId,
+    getPokemonItemPath(runId, pokemonId),
+    { method: 'PATCH', body: input },
+    pokemonId,
+  );
 }
 
-export async function moveRunPokemon(
+export function moveRunPokemon(
   runId: string,
   pokemonId: string,
   input: MovePokemonInput,
 ): Promise<RunPokemon> {
-  const response = await request(`${getPokemonItemPath(runId, pokemonId)}/move`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  });
-
-  const pokemon = parsePokemonResponse(response, runId);
-
-  if (pokemon.id !== pokemonId) {
-    throw new Error('Invalid Pokemon response');
-  }
-
-  return pokemon;
+  return savePokemon(
+    runId,
+    `${getPokemonItemPath(runId, pokemonId)}/move`,
+    { method: 'PATCH', body: input },
+    pokemonId,
+  );
 }
 
 export function getPokemonErrorMessage(error: unknown): string {
