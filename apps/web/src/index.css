@@ -1411,3 +1411,29 @@ html.runvista-overlay-preview body {
 html.runvista-overlay-preview #root {
   min-height: 0;
 }
+
+/* Biblioteca (/app): sin barra lateral; la navegación vive en la cabecera. */
+.library-shell.creator-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+.library-shell.creator-shell > .site-footer {
+  grid-column: 1;
+}
+.library-shell.creator-shell .site-header-inner {
+  min-height: 64px;
+  padding: 8px 40px;
+}
+@media (max-width: 767px) {
+  .library-shell.creator-shell {
+    display: block;
+  }
+  .library-shell.creator-shell .site-header-inner {
+    min-height: 60px;
+    padding: 7px 20px;
+    flex-wrap: nowrap;
+  }
+  /* La navegación pasa al menú de cuenta; la marca ya lleva a Inicio. */
+  .library-shell.creator-shell .site-nav {
+    display: none;
+  }
+}

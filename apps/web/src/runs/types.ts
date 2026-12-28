@@ -56,7 +56,7 @@ export const secondaryButton = buttonStyles('secondary');
 
 export const inputStyles =
   'w-full rounded-xl border border-white/15 bg-canvas px-4 py-3 ' +
-  'text-sm text-text-primary placeholder:text-text-secondary/60 ' +
+  'text-sm text-text-primary placeholder:text-text-muted ' +
   'focus:border-accent focus:outline-none disabled:opacity-60';
 
 export function formatRunDate(value: string): string {

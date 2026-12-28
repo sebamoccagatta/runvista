@@ -1,5 +1,5 @@
 import { BrandMark, Icon } from '@runvista/ui';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
 import wodenIsotype from '../assets/woden/woden-isotipo-blanco.svg';
 import { AuthControls } from '../components/AuthControls';
@@ -21,11 +21,14 @@ function Navigation({ creator = false }: { creator?: boolean }) {
 
 export function SiteLayout() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const creator = pathname.startsWith('/app');
+  // La biblioteca (/app) no lleva barra lateral: la navegación pasa a la cabecera.
+  const library = pathname === '/app';
 
   return (
     <div
-      className={`runvista-shell ${creator ? 'creator-shell' : pathname === '/' ? 'public-shell' : 'utility-shell'}`}
+      className={`runvista-shell ${creator ? 'creator-shell' : pathname === '/' ? 'public-shell' : 'utility-shell'}${library ? ' library-shell' : ''}`}
     >
       <a href="#main-content" className="site-skip-link">
         Saltar al contenido
@@ -36,15 +39,15 @@ export function SiteLayout() {
             <NavLink to="/" className="site-wordmark" aria-label="Runvista — Inicio">
               <BrandMark /> Runvista
             </NavLink>
-            {creator && <span className="creator-context">Estudio del creador</span>}
+            {creator && !library && <span className="creator-context">Estudio del creador</span>}
           </div>
           <div className="site-header-end">
-            {!creator && <Navigation />}
-            <AuthControls />
+            {(!creator || library) && <Navigation creator={creator} />}
+            <AuthControls onHome={library ? () => navigate('/') : undefined} />
           </div>
         </div>
       </header>
-      {creator && (
+      {creator && !library && (
         <aside className="creator-rail">
           <Navigation creator />
         </aside>

@@ -1,7 +1,5 @@
 import { useState, type FormEvent } from 'react';
 
-import { Card } from '@runvista/ui';
-
 import {
   RUN_STATUSES,
   RUN_STATUS_LABELS,
@@ -20,18 +18,22 @@ export interface RunFormValues {
 
 interface RunFormProps {
   run?: Run;
+  /** Datos para completar el formulario en lugar de los de la partida. */
+  initialValues?: RunFormValues;
   saving: boolean;
   error: string | null;
   onCancel: () => void;
   onSubmit: (values: RunFormValues) => Promise<void>;
 }
 
-export function RunForm({ run, saving, error, onCancel, onSubmit }: RunFormProps) {
+export function RunForm({ run, initialValues, saving, error, onCancel, onSubmit }: RunFormProps) {
   const editing = Boolean(run);
 
-  const [title, setTitle] = useState(run?.title ?? '');
-  const [description, setDescription] = useState(run?.description ?? '');
-  const [status, setStatus] = useState<RunStatus>(run?.status ?? 'DRAFT');
+  const [title, setTitle] = useState(initialValues?.title ?? run?.title ?? '');
+  const [description, setDescription] = useState(
+    (initialValues ? initialValues.description : run?.description) ?? '',
+  );
+  const [status, setStatus] = useState<RunStatus>(initialValues?.status ?? run?.status ?? 'DRAFT');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -64,10 +66,10 @@ export function RunForm({ run, saving, error, onCancel, onSubmit }: RunFormProps
   }
 
   return (
-    <section aria-labelledby="run-form-heading" className="mb-8">
-      <Card className="p-6 sm:p-8">
+    <div>
+      <div>
         <div className="mb-6">
-          <h2 id="run-form-heading" className="text-2xl font-bold">
+          <h2 id="run-form-heading" className="font-display text-2xl font-semibold">
             {editing ? 'Editar partida' : 'Nueva partida'}
           </h2>
 
@@ -168,7 +170,7 @@ export function RunForm({ run, saving, error, onCancel, onSubmit }: RunFormProps
             </button>
           </div>
         </form>
-      </Card>
-    </section>
+      </div>
+    </div>
   );
 }

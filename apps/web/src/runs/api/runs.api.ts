@@ -147,11 +147,31 @@ export async function deleteRun(id: string): Promise<void> {
   });
 }
 
+/**
+ * `WRITE_OUTCOME_UNKNOWN`: la API no sabe si la escritura se guardó. Nunca se debe asumir que falló
+ * ni repetir la operación sin antes volver a consultar la biblioteca.
+ */
+export function isWriteOutcomeUnknown(error: unknown): boolean {
+  return error instanceof RunApiError && error.code === 'WRITE_OUTCOME_UNKNOWN';
+}
+
 export function getRunErrorMessage(
   error: unknown,
   action: 'load' | 'create' | 'update' | 'delete',
 ): string {
   if (error instanceof RunApiError) {
+    if (error.code === 'WRITE_OUTCOME_UNKNOWN') {
+      return 'No pudimos confirmar si el cambio se guardó. Revisá tu biblioteca antes de volver a intentarlo.';
+    }
+
+    if (error.code === 'DATABASE_BUSY') {
+      return 'La base de datos está ocupada y no se guardó nada. Esperá un momento e intentá nuevamente.';
+    }
+
+    if (error.code === 'WRITES_PAUSED') {
+      return 'Los cambios están pausados temporalmente y no se guardó nada. Intentá más tarde.';
+    }
+
     if (error.status === 401) {
       return 'Tu sesión expiró. Iniciá sesión nuevamente.';
     }

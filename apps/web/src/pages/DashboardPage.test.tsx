@@ -7,8 +7,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import { createRun, deleteRun, listRuns, RunApiError, updateRun } from '../runs/api/runs.api';
 import type { Run } from '../runs/types';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { DashboardPage } from './DashboardPage';
+
+function RunDestination() {
+  const { runId } = useParams();
+
+  return <p>Partida abierta: {runId}</p>;
+}
 
 vi.mock('../runs/api/runs.api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../runs/api/runs.api')>();
@@ -35,9 +41,17 @@ const run: Run = {
 function renderDashboard() {
   return render(
     <MemoryRouter initialEntries={['/app']}>
-      <DashboardPage />
+      <Routes>
+        <Route path="/app" element={<DashboardPage />} />
+        <Route path="/app/runs/:runId" element={<RunDestination />} />
+      </Routes>
     </MemoryRouter>,
   );
+}
+
+function choose(action: 'Editar' | 'Eliminar') {
+  fireEvent.click(screen.getByRole('button', { name: 'Acciones de Pokémon Y' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: action }));
 }
 
 beforeEach(() => {
@@ -116,7 +130,7 @@ describe('DashboardPage', () => {
     expect(listRuns).toHaveBeenCalledTimes(2);
   });
 
-  it('creates a run and updates the list', async () => {
+  it('creates a run and opens it', async () => {
     vi.mocked(listRuns).mockResolvedValue([]);
 
     const created: Run = {
@@ -151,7 +165,40 @@ describe('DashboardPage', () => {
       });
     });
 
-    expect(await screen.findByText('Pokémon Esmeralda')).toBeDefined();
+    expect(await screen.findByText(`Partida abierta: ${created.id}`)).toBeDefined();
+  });
+
+  it('blocks writes until the library is reloaded after an unknown outcome', async () => {
+    vi.mocked(listRuns).mockResolvedValueOnce([run]).mockRejectedValueOnce(new Error('offline'));
+
+    vi.mocked(deleteRun).mockRejectedValueOnce(
+      new RunApiError('HTTP 500', 500, 'WRITE_OUTCOME_UNKNOWN'),
+    );
+
+    renderDashboard();
+
+    await screen.findByText('Pokémon Y');
+    choose('Eliminar');
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar partida' }));
+
+    expect(
+      await screen.findByText('No pudimos confirmar si el último cambio se guardó.'),
+    ).toBeDefined();
+
+    expect(screen.getByRole('button', { name: 'Nueva partida' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Acciones de Pokémon Y' }).hasAttribute('disabled'),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar biblioteca' }));
+
+    await screen.findByText('No pudimos revisar tu biblioteca. Intentá nuevamente.');
+
+    expect(screen.getByRole('button', { name: 'Nueva partida' }).hasAttribute('disabled')).toBe(
+      true,
+    );
   });
 
   it('edits a run and updates its status', async () => {
@@ -165,11 +212,8 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Editar Pokémon Y',
-      }),
-    );
+    await screen.findByText('Pokémon Y');
+    choose('Editar');
 
     fireEvent.change(screen.getByLabelText('Nombre de la partida'), {
       target: { value: updated.title },
@@ -205,11 +249,8 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Editar Pokémon Y',
-      }),
-    );
+    await screen.findByText('Pokémon Y');
+    choose('Editar');
 
     fireEvent.change(screen.getByLabelText('Nombre de la partida'), {
       target: { value: 'Nuevo nombre' },
@@ -235,11 +276,8 @@ describe('DashboardPage', () => {
   it('does not delete a run when cancellation is selected', async () => {
     renderDashboard();
 
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Eliminar Pokémon Y',
-      }),
-    );
+    await screen.findByText('Pokémon Y');
+    choose('Eliminar');
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -257,11 +295,8 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Eliminar Pokémon Y',
-      }),
-    );
+    await screen.findByText('Pokémon Y');
+    choose('Eliminar');
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -283,11 +318,8 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Eliminar Pokémon Y',
-      }),
-    );
+    await screen.findByText('Pokémon Y');
+    choose('Eliminar');
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -299,10 +331,6 @@ describe('DashboardPage', () => {
 
     expect(screen.getByRole('alertdialog')).toBeDefined();
 
-    expect(
-      screen.getByRole('button', {
-        name: 'Editar Pokémon Y',
-      }),
-    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Acciones de Pokémon Y' })).toBeDefined();
   });
 });
