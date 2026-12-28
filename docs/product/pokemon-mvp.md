@@ -4,7 +4,7 @@ Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`.
 
 Describe qué debe hacer el producto. El cómo está en la [arquitectura del MVP](../architecture/pokemon-mvp.md) y el orden de trabajo en el [plan de lanzamiento](mvp-release-plan.md).
 
-**Estado:** alcance y [17 decisiones](#decisiones-aprobadas) aprobados el 2026-12-27. No hay nada implementado.
+**Estado:** alcance y [17 decisiones](#decisiones-aprobadas) aprobados el 2026-12-27. El avance está en el [plan](mvp-release-plan.md#estado).
 
 **Cómo leerlo**
 

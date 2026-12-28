@@ -1,6 +1,6 @@
 # MVP Pokémon: análisis y diseño técnico
 
-Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`. Implementado hasta ahora: B0 y, de B1, el [modelo de datos](#modelo-de-datos) (B1.1), el [candado por partida](#concurrencia) (B1.2) y el [registro del historial](#historial) con la solo lectura (B1.3).
+Fecha: 2026-12-27. Base analizada: `main` en `277d0b2`. Implementado hasta ahora: B0 y B1, con el [modelo de datos](#modelo-de-datos) (B1.1), el [candado por partida](#concurrencia) (B1.2), el [registro del historial](#historial) con la solo lectura (B1.3) y la [pausa de escrituras](#vuelta-atrás-de-la-api) (B1.4).
 
 El comportamiento esperado está en la [especificación funcional](../product/pokemon-mvp.md) y el orden de trabajo en el [plan de lanzamiento](../product/mvp-release-plan.md).
 
@@ -480,17 +480,19 @@ Cada elemento tiene `id`, `type`, geometría, `visible`, `style` y opciones prop
 
 ## Frontend
 
-| Ruta                            | Pantalla                         | Origen                                                    |
-| ------------------------------- | -------------------------------- | --------------------------------------------------------- |
-| `/app`                          | Biblioteca                       | `DashboardPage`, `RunCard`                                |
-| `/app/runs/:id`                 | Resumen                          | `RunDetailsPage`, que pasa a contenedor con rutas hijas   |
-| `/app/runs/:id/pokemon`         | Pokémon                          | `RunPokemonPanel`, `CreatePokemonForm`, `EditPokemonForm` |
-| `/app/runs/:id/progress`        | Medallas, Liga, objetivos, topes | `RunBadgesPanel`                                          |
-| `/app/runs/:id/history`         | Historial                        | Nueva                                                     |
-| `/app/runs/:id/settings`        | Configuración y reglas           | `RunConfigurationPanel`                                   |
-| `/app/runs/:id/collaborators`   | Colaboradores                    | `CollaboratorsPanel`                                      |
-| `/app/runs/:id/overlays`        | Editor                           | `RunOverlayEditorPage`                                    |
-| `/obs/:token`, `/invite/:token` | Sin cambios de URL               | —                                                         |
+B7.1 crea el contenedor, las rutas y el menú, y ubica ahí las pantallas actuales. La última columna indica qué bloque completa cada una ([división de B7](../product/mvp-release-plan.md#división-de-b7)).
+
+| Ruta                            | Pantalla                         | Origen                                                    | Bloque      |
+| ------------------------------- | -------------------------------- | --------------------------------------------------------- | ----------- |
+| `/app`                          | Biblioteca                       | `DashboardPage`, `RunCard`                                | B7.1 y B7.3 |
+| `/app/runs/:id`                 | Resumen                          | `RunDetailsPage`, que pasa a contenedor con rutas hijas   | B7.1 y B7.3 |
+| `/app/runs/:id/pokemon`         | Pokémon                          | `RunPokemonPanel`, `CreatePokemonForm`, `EditPokemonForm` | B7.2 y B7.3 |
+| `/app/runs/:id/progress`        | Medallas, Liga, objetivos, topes | `RunBadgesPanel`                                          | B9          |
+| `/app/runs/:id/history`         | Historial                        | Nueva                                                     | B9          |
+| `/app/runs/:id/settings`        | Configuración y reglas           | `RunConfigurationPanel`                                   | B9          |
+| `/app/runs/:id/collaborators`   | Colaboradores                    | `CollaboratorsPanel`                                      | B7.1        |
+| `/app/runs/:id/overlays`        | Editor                           | `RunOverlayEditorPage`                                    | B8          |
+| `/obs/:token`, `/invite/:token` | Sin cambios de URL               | —                                                         | —           |
 
 - El contenedor de la partida carga el run y abre **una** conexión en vivo. Si cada pantalla abriera la suya, se gastaría el tope de 10 por usuario **[C]**.
 - Los enlaces guardados a `/app/runs/:id` siguen sirviendo; las anclas viejas llevan al Resumen.

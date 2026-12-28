@@ -1,43 +1,180 @@
 # MVP Pokémon: plan de implementación y lanzamiento
 
-Fecha: 2026-12-27. B0 está integrado en `release/pokemon-mvp`. B1 está en curso: B1.1 (modelo de datos y E-1), B1.2 (candado, autorización y tiempos de espera) y B1.3 (historial, solo lectura y T-1) están integrados, y B1.4 (pausa y recuperación) espera revisión. B2 es el candidato para activar `historyComplete`, si se comprueba que todas las operaciones registran sus hechos.
+Fecha: 2026-12-27. **B0 y B1 están completados** e integrados en `release/pokemon-mvp`. El siguiente es [B7.1](#b71-estructura-visual-navegación-y-biblioteca), que necesita su propia autorización.
 
 **Aprobado (D-17):** rama de integración, bloques por PR, validación en local y en GitHub Actions, un único PR final hacia `main` y publicación del MVP completo. **No hay staging en la nube** ni se crea infraestructura: ni proyectos de Neon, servicios de Northflank, sitios de Netlify, dominios ni aplicaciones de Twitch.
 
-**Aprobado tras la revisión técnica:** la división en bloques, sus dependencias y las [decisiones técnicas](../architecture/pokemon-mvp.md#decisiones-técnicas-aprobadas).
+**Aprobado tras la revisión técnica:** la división en bloques, sus dependencias, la separación de B7 en tres partes, el [orden de ejecución](#orden-de-ejecución) y las [decisiones técnicas](../architecture/pokemon-mvp.md#decisiones-técnicas-aprobadas).
 
-**Propuesto:** la configuración de la rama y los pasos de lanzamiento y recuperación. Se ajustan sin cambiar el alcance.
+**Propuesto:** los pasos de lanzamiento y recuperación. Se ajustan sin cambiar el alcance.
 
 El comportamiento está en la [especificación](pokemon-mvp.md) y el diseño técnico en la [arquitectura del MVP](../architecture/pokemon-mvp.md).
+
+## Estado
+
+| Bloque | Qué quedó                                              | PR                                                       | Commit    |
+| ------ | ------------------------------------------------------ | -------------------------------------------------------- | --------- |
+| —      | Especificación, arquitectura y este plan, en `main`    | [40](https://github.com/sebamoccagatta/runvista/pull/40) | `7465b01` |
+| B0     | Rama de integración, CI, datos sintéticos y base local | [41](https://github.com/sebamoccagatta/runvista/pull/41) | `fba1f1a` |
+| B1.1   | Modelo de datos y E-1                                  | [42](https://github.com/sebamoccagatta/runvista/pull/42) | `941b6d2` |
+| B1.2   | Candado, autorización y tiempos de espera              | [43](https://github.com/sebamoccagatta/runvista/pull/43) | `35fd5a7` |
+| B1.3   | Historial, solo lectura y T-1                          | [44](https://github.com/sebamoccagatta/runvista/pull/44) | `85032fa` |
+| B1.4   | Pausa de escrituras y recuperación                     | [45](https://github.com/sebamoccagatta/runvista/pull/45) | `58c03e3` |
+
+`historyComplete` sigue en `false`. B2 es el candidato para activarlo, solo si se cumple su [condición](../decisions/0010-historial-y-solo-lectura.md).
 
 ## Bloques
 
 Cada bloque es uno o varios PR chicos hacia `release/pokemon-mvp`. El tamaño es relativo. Los T-n son [detalles por resolver](../architecture/pokemon-mvp.md#detalles-por-resolver).
 
-| Bloque  | Contenido                                                                                                                                                                                                                        | Depende de           | Tamaño | Decisiones                   | Detalles            |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------ | ---------------------------- | ------------------- |
-| **B0**  | Rama de integración, CI y protección; comprobación de despliegues; datos sintéticos en SQL y guía del entorno local                                                                                                              | —                    | S      | D-17                         | —                   |
-| **B1**  | Migración con la secuencia del historial, candado por partida, tiempos de espera, permisos nuevos, historial, colaboración y solo lectura en la función común, pausa de escrituras y sus scripts, `select` explícito en partidas | B0                   | L      | D-01, D-02, D-04, D-11       | T-1, T-2, T-6, T-12 |
-| **B2**  | API de Pokémon: asignación automática, reordenar, evolucionar, morir, revivir, anular, eliminar, ubicación y encuentros fallidos                                                                                                 | B1                   | L      | D-10, D-14                   | T-3, T-4, T-8, T-14 |
-| **B3**  | Catálogos: ubicaciones con nombres alternativos, tipos, familias y claves de la Liga                                                                                                                                             | B0                   | M      | D-05                         | T-7                 |
-| **B4**  | Reglas: seis modalidades, formas que consumen captura, configuración y cálculo del tope de nivel, evaluación, advertencias con huella y excepciones                                                                              | B2, B3, B5a          | L      | D-03, D-06, D-07, D-09, D-15 | T-5, T-15, T-16     |
-| **B5a** | Liga, objetivos, finalizar y reabrir                                                                                                                                                                                             | B1, B3               | M      | D-01, D-11                   | —                   |
-| **B5b** | Consulta de límites de nivel, historial con autores, estadísticas y resumen de partidas (`?include=summary`)                                                                                                                     | B2, B4, B5a          | M      | D-07, D-08                   | —                   |
-| **B6**  | Elementos de overlay: formato, datos públicos, eventos SSE, actualización al guardar y renderizado                                                                                                                               | B4, B5b              | L      | D-04, D-13                   | T-9, T-13           |
-| **B7**  | Navegación contextual, biblioteca con resumen y sección Pokémon con sus modales y advertencias                                                                                                                                   | B2, B3, B4, B5a, B5b | L      | —                            | —                   |
-| **B8**  | Editor de overlays a pantalla completa, con capacidades reducidas en pantallas pequeñas                                                                                                                                          | B6                   | L      | D-12                         | T-10                |
-| **B9**  | Progreso, historial, resumen, configuración y reglas en la web                                                                                                                                                                   | B4, B5a, B5b, B7     | M      | D-03, D-06, D-08, D-09       | —                   |
-| **B10** | Landing, documentación, ensayo local completo, PR final y lanzamiento                                                                                                                                                            | Todos                | M      | D-17                         | T-11                |
+| Bloque   | Contenido                                                                                                                                                                                                                        | Depende de         | Tamaño | Decisiones                   | Detalles            |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------ | ---------------------------- | ------------------- |
+| **B0**   | Rama de integración, CI y protección; comprobación de despliegues; datos sintéticos en SQL y guía del entorno local                                                                                                              | —                  | S      | D-17                         | —                   |
+| **B1**   | Migración con la secuencia del historial, candado por partida, tiempos de espera, permisos nuevos, historial, colaboración y solo lectura en la función común, pausa de escrituras y sus scripts, `select` explícito en partidas | B0                 | L      | D-01, D-02, D-04, D-11       | T-1, T-2, T-6, T-12 |
+| **B2**   | API de Pokémon: asignación automática, reordenar, evolucionar, morir, revivir, anular, eliminar, ubicación y encuentros fallidos                                                                                                 | B1                 | L      | D-10, D-14                   | T-3, T-4, T-8, T-14 |
+| **B3**   | Catálogos: ubicaciones con nombres alternativos, tipos, familias y claves de la Liga                                                                                                                                             | B0                 | M      | D-05                         | T-7                 |
+| **B4**   | Reglas: seis modalidades, formas que consumen captura, configuración y cálculo del tope de nivel, evaluación, advertencias con huella y excepciones                                                                              | B2, B3, B5a        | L      | D-03, D-06, D-07, D-09, D-15 | T-5, T-15, T-16     |
+| **B5a**  | Liga, objetivos, finalizar y reabrir                                                                                                                                                                                             | B1, B3             | M      | D-01, D-11                   | —                   |
+| **B5b**  | Consulta de límites de nivel, historial con autores, estadísticas y resumen de partidas (`?include=summary`)                                                                                                                     | B2, B4, B5a        | M      | D-07, D-08                   | —                   |
+| **B6**   | Elementos de overlay: formato, datos públicos, eventos SSE, actualización al guardar y renderizado                                                                                                                               | B4, B5b            | L      | D-04, D-13                   | T-9, T-13           |
+| **B7.1** | [Estructura visual, navegación y biblioteca](#b71-estructura-visual-navegación-y-biblioteca), con las APIs disponibles al cerrar B1                                                                                              | B1                 | M      | —                            | —                   |
+| **B7.2** | [Experiencia de Pokémon](#b72-experiencia-de-pokémon): registro, equipo, caja, cementerio, capturas y correcciones                                                                                                               | B7.1, B2, B3       | L      | —                            | —                   |
+| **B7.3** | [Completar biblioteca y estudio](#b73-completar-biblioteca-y-estudio): resumen, estadísticas, estados finales y advertencias                                                                                                     | B7.2, B4, B5a, B5b | M      | —                            | —                   |
+| **B8**   | Editor de overlays a pantalla completa, con capacidades reducidas en pantallas pequeñas                                                                                                                                          | B6                 | L      | D-12                         | T-10                |
+| **B9**   | Progreso, historial, configuración y reglas en la web                                                                                                                                                                            | B4, B5a, B5b, B7.3 | M      | D-03, D-06, D-08, D-09       | —                   |
+| **B10**  | Landing, documentación, ensayo local completo, PR final y lanzamiento                                                                                                                                                            | Todos              | M      | D-17                         | T-11                |
 
 D-16 no aparece porque ampliar las Ligas incompletas quedó pospuesto.
 
 **Dependencias entre B4 y B5.** El tope automático de B4 usa los combates de la Liga ya superados, que aporta B5a. B5b necesita las muertes de B2 y las excepciones y el tope de B4. Por eso B5 va en dos partes: con una sola, B4 y B5 dependerían uno del otro.
 
-**Caminos más largos:** B0 → B1 → B2 → B4 → B5b y, desde ahí, B6 → B8 o B7 → B9, hasta B10. B0 → B3 → B5a → B4 también tiene que estar listo a tiempo.
+**B7 va en tres partes** porque entero dependía de B2 a B5b. B7.1 solo necesita B1, y así las pantallas nuevas se construyen desde el principio sobre la estructura definitiva. B9 dependía de B7 completo y por eso depende de B7.3.
 
-**En paralelo:** B3 puede empezar junto con B1. Después, B2 y B5a. Al cerrar B5b, overlays (B6 y B8) y web (B7 y B9).
+**Caminos más largos:** B0 → B1 → B2 → B4 → B5b y, desde ahí, B6 → B8 o B7.3 → B9, hasta B10. También tienen que llegar a tiempo B0 → B3 → B5a → B4, y B1 → B7.1 → B7.2 → B7.3.
 
-**Orden recomendado:** B0 y enseguida B1. B1 fija el modelo, el candado, el historial y la pausa de escrituras, de los que depende casi todo.
+### Orden de ejecución
+
+Aprobado. Es una elección, no una obligación técnica: lo obligatorio es la columna "Depende de".
+
+| Paso | Bloques       | Orden obligatorio dentro del paso o respecto del anterior                             |
+| ---- | ------------- | ------------------------------------------------------------------------------------- |
+| 1    | B0 y B1       | Completados                                                                           |
+| 2    | B7.1          | Solo necesita B1. Va antes que B2 y B3 por elección                                   |
+| 3    | B2 y B3       | No dependen entre sí                                                                  |
+| 4    | B7.2          | Necesita B7.1, B2 y B3                                                                |
+| 5    | B5a, B4 y B5b | En ese orden: B4 necesita B5a, y B5b necesita B4. Ir después de B7.2 es por elección  |
+| 6    | B7.3          | Necesita todo lo anterior                                                             |
+| 7    | B6            | Necesita B4 y B5b. Ir después de B7.3 es por elección                                 |
+| 8    | B8            | Necesita B6                                                                           |
+| 9    | B9            | Necesita B7.3 y, a través de él, B4, B5a y B5b. Ir después de B6 y B8 es por elección |
+| 10   | B10           | Necesita todos                                                                        |
+
+**Qué se podría hacer en paralelo** sin romper dependencias, si más adelante conviene: B7.1, B2 y B3; B7.2 con B5a, B4 y B5b; y, al cerrar B5b, overlays (B6 y B8) con web (B7.3 y B9).
+
+## División de B7
+
+| Funcionalidad                           | B7.1                                          | B7.2                                           | B7.3                                                                 | B9                                                |
+| --------------------------------------- | --------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
+| Estructura, navegación y sistema visual | Todo                                          | —                                              | —                                                                    | —                                                 |
+| Biblioteca                              | Propias y compartidas, con los datos actuales | —                                              | Resumen, en curso y finalizadas, "Consultar", ilustración por región | —                                                 |
+| Resumen de la partida                   | Datos actuales, editar, eliminar y salir      | —                                              | Resumen real y estadísticas                                          | Acceso del colaborador a las reglas (D-09)        |
+| Pokémon                                 | El panel actual, en su propia sección         | Registro, movimientos, capturas y correcciones | Advertencias y confirmación de excepciones                           | —                                                 |
+| Progreso                                | Medallas y topes actuales                     | —                                              | —                                                                    | Liga, objetivos y límites personalizados          |
+| Historial                               | —                                             | —                                              | —                                                                    | Consulta, filtros, paginación y autores           |
+| Configuración                           | El panel actual                               | —                                              | —                                                                    | Modalidades, reglas y formas que consumen captura |
+| Colaboradores                           | El panel actual                               | —                                              | —                                                                    | —                                                 |
+| Overlays                                | El editor actual; el nuevo es de B8           | —                                              | —                                                                    | —                                                 |
+| Finalizar, reabrir y solo lectura       | —                                             | —                                              | Todo                                                                 | Sus pantallas respetan la solo lectura            |
+
+### B7.1: estructura visual, navegación y biblioteca
+
+**Depende de** B1. No necesita cambios en la API.
+
+**Alcance**
+
+- Estructura general de la aplicación y sistema visual, con los componentes compartidos que hagan falta en `packages/ui`.
+- Biblioteca de partidas propias y compartidas.
+- Navegación contextual y colapsable dentro de la partida, con las [rutas previstas](../architecture/pokemon-mvp.md#frontend).
+- Pantallas existentes adaptadas al nuevo contenedor, sin cambiar lo que hacen.
+- Diseño responsive y permisos actuales de propietario y colaborador.
+- Avisos comprensibles para los errores que la API ya devuelve desde B1: `DATABASE_BUSY`, `WRITE_OUTCOME_UNKNOWN` y `WRITES_PAUSED`.
+
+**Qué permiten las APIs actuales**
+
+| Sección       | Disponible hoy                                                                       | Propietario | Colaborador |
+| ------------- | ------------------------------------------------------------------------------------ | ----------- | ----------- |
+| Biblioteca    | Título, descripción, estado, rol y fechas; crear una partida                         | Sí          | Sí          |
+| Resumen       | Los mismos datos y los cambios en vivo                                               | Sí          | Sí          |
+| Resumen       | Editar datos y estado; eliminar la partida                                           | Sí          | No          |
+| Resumen       | Salir de la partida                                                                  | No          | Sí          |
+| Pokémon       | Listar, registrar, editar y mover; estado de la publicación en OBS y publicar a mano | Sí          | Sí          |
+| Progreso      | Medallas y topes por líder; Liga informativa                                         | Sí          | Sí          |
+| Configuración | Juego, tipo de desafío y aumento porcentual                                          | Sí          | No          |
+| Colaboradores | Lista, invitaciones y quitar acceso                                                  | Sí          | No          |
+| Overlays      | Diseños, vista previa y enlace de OBS                                                | Sí          | No          |
+
+La lista de partidas **no** incluye juego, región, equipo, medallas, resultado ni fecha de finalización. La biblioteca no los muestra ni los pide partida por partida.
+
+**Exclusiones**
+
+- Todo lo que necesita B2 a B6: reordenar, evolucionar, anular, ubicaciones, reglas, objetivos, historial, estadísticas y finalizar.
+- Secciones vacías o deshabilitadas que anuncien esas funciones. Historial no aparece en el menú hasta B9.
+- "Completada" y "Abandonada" se muestran como hoy y siguen editables (D-01). La solo lectura y "Consultar" son de B7.3.
+- El editor nuevo de overlays (B8) y la landing (B10).
+- Cambios en la API, las migraciones o las páginas públicas de OBS.
+
+**Entregables**
+
+- Contenedor de la partida con rutas hijas, y menú contextual.
+- Biblioteca nueva.
+- Componentes compartidos, visibles en la galería de desarrollo.
+- Pruebas de navegación por rol y de las pantallas adaptadas.
+- [Identidad visual](../decisions/0004-identidad-visual.md) actualizada con lo que se decida.
+
+La identidad visual concreta y las decisiones de diseño se trabajan **al comenzar B7.1**. Este plan no las fija.
+
+**Criterios de aceptación**, además de los de [cada bloque](#de-cada-bloque):
+
+- Todo lo que hoy se puede hacer en la biblioteca, la partida y el editor se sigue pudiendo hacer, con las mismas APIs.
+- La biblioteca distingue propias y compartidas, y resuelve los estados de carga, vacío, error y sesión no iniciada.
+- La gestión de colaboradores conserva todas sus funciones actuales (lista, invitar, cancelar una invitación y quitar acceso), aunque se integre como acción contextual del estudio.
+- El propietario ve Resumen, Pokémon, Progreso, Overlays, Configuración y Colaboradores. El colaborador ve solo Resumen, Pokémon y Progreso, y puede salir de la partida.
+- Abrir por URL una sección sin permiso no muestra sus datos ni acciones, y ofrece volver. La API sigue decidiendo.
+- Cada sección tiene su URL: recargar, volver y compartir el enlace funcionan. Los enlaces guardados a `/app/runs/:id` y a overlays siguen sirviendo, y las anclas viejas llevan al Resumen.
+- Hay **una** sola conexión en vivo por partida abierta, también al cambiar de sección.
+- `/obs/:token`, `/invite/:token` y la vista previa no cambian su URL ni su comportamiento, y OBS se ve igual.
+- A 1366 × 768, 1920 × 1080 y en móvil no hay controles inaccesibles ni desplazamiento horizontal de la página. El editor de overlays conserva su comportamiento actual en pantallas chicas hasta B8.
+- La navegación y los diálogos se usan con teclado, con foco visible, y respetan la preferencia de movimiento reducido.
+- La estructura puede quedar preparada para funciones futuras, pero ninguna pantalla muestra datos o estadísticas ficticios, controles de funciones que no existen ni secciones vacías anticipadas.
+- Con `WRITE_OUTCOME_UNKNOWN` no se invita a repetir la acción: primero se vuelve a consultar el estado y recién entonces se permite repetirla. Con `WRITES_PAUSED` se explica que no se guardó nada.
+- Se conserva la firma Created by Woden.
+
+### B7.2: experiencia de Pokémon
+
+**Depende de** B7.1, B2 y B3.
+
+- Modal único de registro, que asigna el lugar solo, y edición con los mismos campos.
+- Equipo, caja y cementerio en una única sección. Reordenar arrastrando o con botones equivalentes.
+- Ubicación y forma de obtención, con el catálogo cargado por ruta y texto libre. Vista desplegable de capturas por ubicación.
+- Encuentros fallidos: registrar, corregir y eliminar.
+- Evolución, muerte, resurrección, correcciones y anulaciones. Eliminar un Pokémon, solo el propietario.
+
+**No incluye** advertencias ni confirmaciones de reglas: dependen de B4 y se incorporan en B7.3. No se simulan reglas que no existen.
+
+**Criterios del MVP que comprueba en la interfaz:** registro, reordenar, anular una muerte, resurrección, anular evolución, ubicaciones y, de accesibilidad, registrar, reordenar y evolucionar con teclado.
+
+### B7.3: completar biblioteca y estudio
+
+**Depende de** B7.2, B4, B5a y B5b.
+
+- Biblioteca con resumen, partidas en curso y finalizadas, **Continuar** o **Consultar**, e ilustración por región.
+- Resumen de la partida con datos reales y las [estadísticas](pokemon-mvp.md#estadísticas) disponibles, incluidos "N o más" y "Sin datos anteriores al historial".
+- Finalizar con su resultado, reabrir y solo lectura en todas las secciones existentes, también ante un `RUN_FINISHED`.
+- Advertencias y confirmación de excepciones en los flujos de Pokémon.
+
+Las interfaces propias de progreso, historial, configuración y reglas son de B9 y no se duplican. Hasta que exista esa pantalla, las advertencias se prueban con reglas cargadas por la API.
+
+**Criterios del MVP que comprueba en la interfaz:** reglas, confirmaciones, captura, duplicados, solo lectura y, de accesibilidad, finalizar con teclado.
 
 ## Ramas y CI
 
@@ -51,19 +188,19 @@ main (producción) ◄──────── PR final (squash) ─────
 
 ### Configuración actual
 
-Consultada en GitHub el 2026-12-27:
+Consultada en GitHub el 2026-12-27, al cerrar B1:
 
-- `Protect main` alcanza solo a la rama por defecto. Admite **solo squash**, exige la rama **al día** y los tres checks: `Quality Checks`, `Database Integrations` y `Dependency Audit`.
-- El repositorio admite squash, merge commit y rebase. La restricción es del ruleset, así que otras ramas pueden usar merge commit.
-- `ci.yml` corre solo en PR y pushes a `main`.
+| Rama                  | Ruleset                       | Merge permitido       |
+| --------------------- | ----------------------------- | --------------------- |
+| `main`                | `Protect main`                | Solo squash           |
+| `release/pokemon-mvp` | `Protect release/pokemon-mvp` | Squash y merge commit |
+
+- Los dos exigen la rama **al día** y los tres checks (`Quality Checks`, `Database Integrations` y `Dependency Audit`), y prohíben borrarla y el push forzado.
+- `ci.yml` corre en los PR y pushes hacia las dos ramas.
 
 ### Rama de integración
 
-1. **Antes de subir la rama**, comprobar en los paneles que Northflank solo despliega `main` y que Netlify no tiene activos los previews ni los despliegues de otras ramas. Un preview usaría la API de producción, porque la toma de `netlify.toml`. Si algo está activo, el propietario lo desactiva primero.
-2. Crear `release/pokemon-mvp` desde `main`, con autorización.
-3. Primer PR hacia ella: sumar la rama a los dos filtros de `ci.yml`. Como GitHub usa el workflow del propio PR, los tres checks ya corren ahí. No hace falta tocar `main`.
-4. **Antes de integrar ese PR**, crear un ruleset para la rama con los tres checks obligatorios, rama al día, sin borrado ni push forzado, y con **squash y merge commit** permitidos.
-5. Confirmar que ni la rama ni el PR generaron un despliegue o un preview.
+Creada desde `main` y protegida en B0. Antes de subirla se comprobó en los paneles que Netlify publica solo `main`, sin previews de PR, y que Northflank construye solo `main`. Importa porque un preview usaría la API de producción, que toma de `netlify.toml`. Si esa configuración cambia, hay que volver a comprobarlo.
 
 ### Cómo entra cada cambio
 
@@ -296,12 +433,14 @@ Con las escrituras pausadas no se modifican partidas finalizadas, reglas, aconte
 
 **Antes de B10 hay que ensayar la pausa y la vuelta atrás en local** (E-5 y E-6), con OBS abierto, una partida finalizada, reglas activas y diseños con elementos nuevos.
 
-## Lo que hace falta para empezar
+## Autorizaciones
 
-Las decisiones están cerradas y la revisión independiente aprobó el diseño para B0. Falta una autorización expresa para:
+Cada bloque necesita una autorización expresa para empezar, y otra para integrar cada PR.
 
-1. crear `release/pokemon-mvp` y su ruleset;
-2. modificar `ci.yml` en esa rama;
-3. implementar B0 y B1.
-
-El propietario también tiene que revisar los paneles de Netlify y Northflank antes de subir la rama.
+| Qué                                            | Estado                   |
+| ---------------------------------------------- | ------------------------ |
+| Rama de integración, su ruleset y `ci.yml`     | Autorizado y hecho en B0 |
+| B0 y B1                                        | Autorizados y cerrados   |
+| División de B7 y [orden](#orden-de-ejecución)  | Aprobados                |
+| B7.1 y los bloques siguientes                  | Pendientes               |
+| PR final, producción, Neon y publicación (B10) | Pendientes               |
