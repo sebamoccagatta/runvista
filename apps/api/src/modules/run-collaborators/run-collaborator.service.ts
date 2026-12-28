@@ -1,6 +1,6 @@
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
-import { runWriteTransaction } from '../../db/write-transaction.js';
+import { runWriteTransaction, type WriteTransaction } from '../../db/write-transaction.js';
 
 import { requireRunAction } from '../runs/run-access.js';
 import { assertRunIsOpen, lockRun, writeToRun } from '../runs/run-write.js';
@@ -116,12 +116,13 @@ export class RunCollaboratorService {
   }
 
   async revokeInvitation(actorId: string, runId: string, invitationId: string): Promise<boolean> {
-    // Quitar acceso sigue disponible con la partida finalizada (D-11).
+    // Quitar acceso sigue disponible con la partida finalizada (D-11) y con la pausa (DT-5).
     const write = {
       actorId,
       runId,
       action: 'manageCollaborators' as const,
       allowFinished: true as const,
+      allowPaused: true as const,
     };
 
     const result = await writeToRun(this.prisma, write, (tx) =>
@@ -136,12 +137,13 @@ export class RunCollaboratorService {
 
   /** El dueño quita a un colaborador de este run. Nunca puede quitarse a sí mismo. */
   async removeCollaborator(actorId: string, runId: string, userId: string): Promise<boolean> {
-    // Quitar acceso sigue disponible con la partida finalizada (D-11).
+    // Quitar acceso sigue disponible con la partida finalizada (D-11) y con la pausa (DT-5).
     const write = {
       actorId,
       runId,
       action: 'manageCollaborators' as const,
       allowFinished: true as const,
+      allowPaused: true as const,
     };
 
     const result = await writeToRun(this.prisma, write, (tx) =>
@@ -153,7 +155,7 @@ export class RunCollaboratorService {
 
   /** Un colaborador deja el run. El dueño no puede salir: su fila tiene rol OWNER. */
   async leave(actorId: string, runId: string): Promise<boolean> {
-    return runWriteTransaction(this.prisma, async (tx) => {
+    const leaveRun = async (tx: WriteTransaction) => {
       if (!(await lockRun(tx, runId))) {
         return false;
       }
@@ -163,7 +165,9 @@ export class RunCollaboratorService {
       });
 
       return result.count > 0;
-    });
+    };
+
+    return runWriteTransaction(this.prisma, leaveRun, { allowPaused: true });
   }
 
   /** Qué run abre una invitación, sin gastarla. Inválida, vencida o usada: null. */

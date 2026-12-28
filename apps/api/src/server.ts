@@ -4,7 +4,12 @@ import type { FastifyRequest } from 'fastify';
 
 import { buildApp } from './app.js';
 import { createPrismaClient, resolveDatabasePoolSettings } from './db/prisma.js';
-import { resolveServerSecurityConfig, resolveTrustProxy } from './server.config.js';
+import { setWritesPaused } from './db/write-pause.js';
+import {
+  resolveServerSecurityConfig,
+  resolveTrustProxy,
+  resolveWritesPaused,
+} from './server.config.js';
 
 import { AuthLoginService } from './modules/auth/auth.login-service.js';
 import { AuthSessionService } from './modules/auth/auth.session-service.js';
@@ -72,6 +77,10 @@ const { frontendOrigin, allowedOrigins } = resolveServerSecurityConfig(process.e
 if (process.env.NODE_ENV === 'production' && !twitchConfig.redirectUri.startsWith('https://')) {
   throw new Error('TWITCH_REDIRECT_URI must use HTTPS in production');
 }
+
+const writesPaused = resolveWritesPaused(process.env);
+
+setWritesPaused(writesPaused);
 
 const prisma = createPrismaClient(databaseUrl, resolveDatabasePoolSettings(process.env));
 
@@ -223,6 +232,10 @@ try {
   await prisma.$connect();
 
   app.log.info('PostgreSQL connection established');
+
+  if (writesPaused) {
+    app.log.warn('Run writes are paused (RUN_WRITES_PAUSED)');
+  }
 
   await app.listen({
     port,

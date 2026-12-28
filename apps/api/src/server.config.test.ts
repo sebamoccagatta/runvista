@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveServerSecurityConfig, resolveTrustProxy } from './server.config.js';
+import {
+  resolveServerSecurityConfig,
+  resolveTrustProxy,
+  resolveWritesPaused,
+} from './server.config.js';
 
 describe('Trusted proxy configuration', () => {
   it('trusts no proxy by default in development', () => {
@@ -28,6 +32,22 @@ describe('Trusted proxy configuration', () => {
   it('rejects values that could trust every forwarded address', () => {
     for (const value of ['true', '-1', '1.5', 'a', '6', '999']) {
       expect(() => resolveTrustProxy({ TRUST_PROXY: value })).toThrow('TRUST_PROXY must be');
+    }
+  });
+});
+
+describe('Write pause configuration', () => {
+  it('is off unless it is explicitly turned on', () => {
+    expect(resolveWritesPaused({})).toBe(false);
+    expect(resolveWritesPaused({ RUN_WRITES_PAUSED: 'false' })).toBe(false);
+    expect(resolveWritesPaused({ RUN_WRITES_PAUSED: 'true' })).toBe(true);
+  });
+
+  it('rejects anything ambiguous instead of guessing', () => {
+    for (const value of ['', ' ', '1', '0', 'TRUE', 'yes', 'true ', 'on']) {
+      expect(() => resolveWritesPaused({ RUN_WRITES_PAUSED: value })).toThrow(
+        'RUN_WRITES_PAUSED must be exactly',
+      );
     }
   });
 });

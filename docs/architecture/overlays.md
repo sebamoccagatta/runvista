@@ -44,7 +44,7 @@ Son tres pasos separados:
 - Cada reintento vuelve a leer el equipo dentro de su transacción: publica el estado actual, nunca el que había al fallar.
 - Hay un solo reintento pendiente por partida, dos en curso a la vez y 500 partidas pendientes como máximo. Un cambio posterior que se publica bien cancela el pendiente; uno que falla lo reemplaza.
 - Un equipo que no pasa la validación no se reintenta. Al agotar los reintentos se registra `Team publication abandoned` y OBS conserva el equipo anterior hasta el próximo cambio.
-- **Límite:** los pendientes viven en memoria. Si la API se reinicia, se pierden y OBS queda con el equipo anterior hasta el próximo cambio. Un cierre ordenado registra qué partidas quedaron pendientes.
+- **Límite:** los pendientes viven en memoria. Si la API se reinicia, se pierden y OBS queda con el equipo anterior hasta el próximo cambio. Un cierre ordenado registra qué partidas quedaron pendientes. `node dist/reconcile-teams.js` vuelve a publicar los equipos atrasados ([ADR 0011](../decisions/0011-pausa-y-recuperacion.md#publicaciones-pendientes)).
 - **Límite:** un intento que ya empezó no tiene un plazo propio. Una consulta que no termina ocupa uno de los dos lugares y puede demorar la recuperación de otras partidas.
 
 ### Claves retiradas del catálogo

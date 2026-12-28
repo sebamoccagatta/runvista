@@ -175,7 +175,8 @@ Implementado en B1.3 **[C]**: registrar y anular, dentro de `writeToRun`. Hoy lo
 - Es global y puede tener saltos, por otras partidas o por una transacción deshecha. No es un contador, no se muestra como tal y nada debe suponer valores consecutivos.
 - La base genera valores únicos y crecientes, pero no garantiza por sí sola el orden entre escrituras simultáneas: lo da el [candado](#concurrencia).
 - La API la envía y la recibe como texto: es un entero de 64 bits, y un `number` de JavaScript pierde precisión desde 2^53 + 1 **[C]**.
-- La columna es `GENERATED ALWAYS AS IDENTITY`. Con `BIGSERIAL`, el rol de la API necesitaría `USAGE` sobre la secuencia y, si faltara en producción, fallaría toda escritura que registre un hecho. Con `IDENTITY` alcanza el `INSERT` sobre la tabla, y nadie puede elegir ni cambiar el valor **[C]**.
+- La columna es `GENERATED ALWAYS AS IDENTITY`. Con `BIGSERIAL`, el rol de la API necesitaría `USAGE` sobre la secuencia y, si faltara en producción, fallaría toda escritura que registre un hecho. Con `IDENTITY` alcanza el `INSERT` sobre la tabla **[C]**.
+- `IDENTITY` **no** alcanza para proteger el orden: admite `INSERT ... OVERRIDING SYSTEM VALUE` y `UPDATE ... SET sequence = DEFAULT`. Lo impiden los permisos del rol de la API, que solo puede agregar hechos y anularlos **[C]**. Ver el [ADR 0011](../decisions/0011-pausa-y-recuperacion.md).
 - La secuencia usa `CACHE 1`. Con más, cada conexión reservaría un tramo y el orden dejaría de ser el real. Una integración lo controla.
 
 | Tipo                           | `data`                                           | Al anularlo                                                                           |
@@ -261,7 +262,7 @@ El valor por defecto de PostgreSQL es `false` y no cambia. La API todavía no lo
 
 ## Concurrencia
 
-Implementado **[C]**: `writeToRun` toma el candado, comprueba el permiso (B1.2) y rechaza la partida finalizada (B1.3). La pausa (B1.4) todavía no. Decisiones en el [ADR 0009](../decisions/0009-candado-por-partida.md) y el [ADR 0010](../decisions/0010-historial-y-solo-lectura.md).
+Implementado **[C]**: `writeToRun` toma el candado, comprueba el permiso (B1.2), rechaza la partida finalizada (B1.3) y respeta la pausa (B1.4). Decisiones en los ADR [0009](../decisions/0009-candado-por-partida.md), [0010](../decisions/0010-historial-y-solo-lectura.md) y [0011](../decisions/0011-pausa-y-recuperacion.md).
 
 **[A], DT-3.** Toda escritura del dominio corre en `ReadCommitted` y empieza igual:
 
@@ -269,20 +270,20 @@ Implementado **[C]**: `writeToRun` toma el candado, comprueba el permiso (B1.2) 
 SELECT "id", "ownerId", "finishedAt" FROM "Run" WHERE "id" = $1 FOR NO KEY UPDATE
 ```
 
-Después, dentro de la misma transacción: permiso, solo lectura, reglas, cambio, acontecimiento. Esta función común es también el único lugar donde se comprueba la [pausa de escrituras](#vuelta-atrás-de-la-api).
+Después, dentro de la misma transacción: permiso, solo lectura, reglas, cambio, acontecimiento. La [pausa de escrituras](#vuelta-atrás-de-la-api) se comprueba antes de abrir la transacción, en `runWriteTransaction`, así que alcanza también a lo que no pasa por esta función: crear una partida o aceptar una invitación.
 
 El aislamiento importa. En `Serializable`, una transacción que esperó el candado sigue viendo los datos de antes de esperar; en `ReadCommitted` ve los actuales. Comprobado en PostgreSQL 17 **[C]**.
 
-| Operación                                                                          | Candado                           | Partida finalizada             | Con la pausa                      |
-| ---------------------------------------------------------------------------------- | --------------------------------- | ------------------------------ | --------------------------------- |
-| Pokémon, progreso, reglas, configuración, datos de la partida y diseños de overlay | Sí                                | Rechazada                      | Rechazada                         |
-| Reabrir                                                                            | Sí                                | Permitida                      | Rechazada                         |
-| Obtener acceso: crear o aceptar una invitación                                     | Sí                                | Rechazada                      | Rechazada                         |
-| Revocar acceso: quitar un colaborador o cancelar una invitación                    | Sí                                | Permitida                      | Permitida                         |
-| Salir de la partida                                                                | Sí                                | Permitida                      | Permitida                         |
-| Revocar o renovar un enlace de OBS                                                 | No: es una sola actualización     | Permitida                      | Permitida                         |
-| Eliminar la partida                                                                | No: el borrado ya bloquea la fila | Permitida                      | Permitida                         |
-| Publicar el equipo, automática o manualmente                                       | **No**                            | Permitida: es un dato derivado | Ver [permisos](#pausa-en-la-base) |
+| Operación                                                                          | Candado                           | Partida finalizada             | Con la pausa                                                        |
+| ---------------------------------------------------------------------------------- | --------------------------------- | ------------------------------ | ------------------------------------------------------------------- |
+| Pokémon, progreso, reglas, configuración, datos de la partida y diseños de overlay | Sí                                | Rechazada                      | Rechazada                                                           |
+| Reabrir                                                                            | Sí                                | Permitida                      | Rechazada                                                           |
+| Obtener acceso: crear o aceptar una invitación                                     | Sí                                | Rechazada                      | Rechazada                                                           |
+| Revocar acceso: quitar un colaborador o cancelar una invitación                    | Sí                                | Permitida                      | Permitida                                                           |
+| Salir de la partida                                                                | Sí                                | Permitida                      | Permitida                                                           |
+| Revocar o renovar un enlace de OBS                                                 | No: es una sola actualización     | Permitida                      | Permitida                                                           |
+| Eliminar la partida                                                                | No: el borrado ya bloquea la fila | Permitida                      | Permitida                                                           |
+| Publicar el equipo, automática o manualmente                                       | **No**                            | Permitida: es un dato derivado | Manual: rechazada. Automática: [según el motivo](#pausa-en-la-base) |
 
 - **Colaboración (DT-6).** Con el candado, una escritura del colaborador termina antes de que se lo quite o se rechaza después. Sin él, podía guardarse después de la revocación **[C]**.
 - **Aceptar una invitación:** se lee sin bloquear para conocer la partida, se toma el candado y se vuelve a comprobar que siga vigente. Así el orden es siempre partida y después invitación.
@@ -546,9 +547,9 @@ Marcar después el historial como incompleto no lo repara: solo avisa que falta.
 
 Tampoco sirve consultar antes si las tablas nuevas están vacías: una partida creada por la API nueva ya tiene `historyComplete` en `true`, y entre la consulta y el despliegue pueden entrar escrituras.
 
-**Mecanismo [A], DT-1 y DT-5**, sin infraestructura nueva. Nombres, alcance fino y scripts son T-2:
+**Mecanismo [A], DT-1 y DT-5**, sin infraestructura nueva. Implementado en B1.4 **[C]**; nombres, permisos y scripts están en el [ADR 0011](../decisions/0011-pausa-y-recuperacion.md):
 
-1. **Pausa en la API nueva.** Una variable de entorno, por ejemplo `RUN_WRITES_PAUSED`, hace que toda escritura del dominio responda `503 WRITES_PAUSED`. Lectura, login, OBS, SSE y operaciones de seguridad siguen. Es la primera respuesta ante un error que daña datos.
+1. **Pausa en la API nueva.** La variable de entorno `RUN_WRITES_PAUSED` hace que toda escritura del dominio responda `503 WRITES_PAUSED`. Lectura, login, OBS, SSE y operaciones de seguridad siguen. Es la primera respuesta ante un error que daña datos.
 2. **Pausa en la base.** Un script SQL versionado, ejecutado con el rol dueño, quita a `runvista_api` el permiso de escribir las tablas del dominio. Protege aunque el código no conozca la regla, así que permite volver a la API anterior. Otro script lo revierte.
 
 La segunda se probó con el código de `277d0b2`, un rol `runvista_api` y PostgreSQL 17 descartable **[C]**:
@@ -565,25 +566,16 @@ Límite: la persona ve un error genérico, porque la API anterior no conoce la p
 
 #### Pausa en la base
 
-Qué debe cumplir. Se resuelve y se verifica en B1, con el esquema del MVP y el rol `runvista_api`:
+Qué cumple, comprobado en B1.4 con el esquema del MVP y roles separados **[C]**:
 
 - **Permisos efectivos.** Quitar permisos no alcanza si el rol los hereda: con `pg_write_all_data`, las escrituras siguieron **[C]**. El script termina comprobando cada tabla y columna con `has_table_privilege` y `has_column_privilege`, y falla si queda alguno de más.
-- **Tablas nuevas.** Una tabla creada durante la pausa nace escribible por los permisos por defecto **[C]**. El script se repite después de cada migración, y una integración falla si una tabla del dominio no está incluida.
+- **Tablas nuevas.** Con los permisos por defecto nacían escribibles; la pausa también los cambia, así que nacen de solo lectura **[C]**. El script se repite después de cada migración, y falla, igual que una integración, si una tabla no está incluida.
 - **Transacciones en curso.** Una que ya empezó falla en su siguiente sentencia y se deshace **[C]**, pero puede confirmar si ya había terminado de escribir. Después de quitar los permisos se espera a que terminen las transacciones anteriores del rol. Recién entonces la pausa es efectiva.
 - **Restauración.** Un script inverso devuelve los permisos exactos de antes, retira los concedidos por columna y también verifica el resultado.
 
-Lo que sigue permitido necesita permisos puntuales. Cada uno se concede solo si una prueba demuestra que hace falta y qué otras escrituras habilita:
+Lo que sigue permitido necesita permisos puntuales. Cada uno se concedió solo después de probar que hace falta y qué otras escrituras habilita: [matriz completa](../decisions/0011-pausa-y-recuperacion.md#permisos).
 
-| Operación                         | Permiso candidato                                                       | Qué hay que comprobar                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Revocar y renovar enlaces         | `UPDATE` de `obsPublicId`, `obsTokenHash` y `updatedAt` en `RunOverlay` | Que `layout`, `widgets` y `name` sigan protegidos                                                       |
-| Quitar un colaborador y salir     | `DELETE` en `RunParticipant`                                            | Que no se pueda insertar ni cambiar un rol                                                              |
-| Cancelar una invitación           | `UPDATE` de `revokedAt` en `RunInvitation`; sin él falla **[C]**        | La base también permitiría borrar esa fecha: confirmar que ningún código lo hace                        |
-| Eliminar una partida              | `DELETE` en `Run`                                                       | Que el borrado en cascada siga funcionando con las tablas nuevas                                        |
-| Tomar el candado con la API nueva | `UPDATE` de una sola columna de `Run`; sin ninguna falla **[C]**        | Qué columna es inofensiva. La API anterior no lo necesita                                               |
-| Terminar publicaciones pendientes | `INSERT` y `UPDATE` en `RunPublishedTeam`                               | Que solo copie datos ya guardados. Si la pausa se debe a un equipo mal guardado, no conviene concederlo |
-
-**Publicaciones pendientes.** Los reintentos viven en memoria: reiniciar la API los pierde, y sin permiso sobre `RunPublishedTeam` se abandonan **[C]**. En los dos casos OBS conserva el equipo anterior hasta el próximo cambio. El procedimiento tiene que esperar a que terminen o volver a publicar las partidas afectadas al reanudar.
+**Publicaciones pendientes.** Los reintentos viven en memoria: reiniciar la API los pierde, y sin permiso sobre `RunPublishedTeam` se abandonan **[C]**. En los dos casos OBS conserva el equipo anterior. Por defecto la pausa las suspende; al reanudar, `reconcile-teams` vuelve a publicar los equipos atrasados.
 
 **Alternativa descartada:** disparadores en la base que rechacen escrituras en partidas finalizadas. Cubren solo ese caso, no las reglas ni el historial, y duplican lógica en SQL.
 
@@ -639,7 +631,7 @@ No son decisiones de producto y no bloquean el inicio. Cada uno se cierra con un
 | ID   | Detalle                                                                                                                                                                     | Punto de partida                                                                | Bloque |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------ |
 | T-1  | Protección del historial frente al abuso                                                                                                                                    | **Resuelto en B1.3**: [ADR 0010](../decisions/0010-historial-y-solo-lectura.md) | B1     |
-| T-2  | Pausa de escrituras: nombre, permisos puntuales, espera de transacciones y scripts                                                                                          | [Pausa en la base](#pausa-en-la-base)                                           | B1     |
+| T-2  | Pausa de escrituras: nombre, permisos puntuales, espera de transacciones y scripts                                                                                          | **Resuelto en B1.4**: [ADR 0011](../decisions/0011-pausa-y-recuperacion.md)     | B1     |
 | T-3  | Cantidad máxima de encuentros fallidos en JSONB                                                                                                                             | Debe superar con holgura las ubicaciones del juego que más tenga                | B2     |
 | T-4  | Cómo corregir la especie de un Pokémon con evoluciones vigentes                                                                                                             | La `CORRECTION` indica qué acontecimiento corrige                               | B2     |
 | T-5  | Campos de la huella de cada regla                                                                                                                                           | [Advertencias](#advertencias-de-reglas)                                         | B4     |
@@ -663,7 +655,7 @@ No están verificadas y no se dan por ciertas.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | -------------------------- |
 | ~~Netlify y Northflank no publican ni crean previews de la rama de integración o sus PR~~ **Comprobado 2026-12-27**: Netlify publica solo `main`, sin previews de PR; Northflank construye solo `main` | En sus paneles, antes de subir la rama      | B0                         |
 | `runvista_api` no hereda permisos de escritura en Neon                                                                                                                                                 | Consulta de permisos efectivos y membresías | B10, antes del lanzamiento |
-| La pausa funciona con las tablas y la secuencia del MVP                                                                                                                                                | Integración con el rol de la API (E-5)      | B1                         |
+| ~~La pausa funciona con las tablas y la secuencia del MVP~~ **Comprobado en B1.4**                                                                                                                     | Integración con el rol de la API (E-5)      | B1                         |
 | Los planes actuales permiten retener la publicación (T-11)                                                                                                                                             | En sus paneles                              | B10                        |
 | El candado se comporta igual con PgBouncer                                                                                                                                                             | E-10                                        | B10                        |
 | PokeAPI da los tipos históricos por generación (T-7)                                                                                                                                                   | Script de catálogos                         | B3                         |
@@ -674,12 +666,12 @@ Revisión independiente del 2026-12-27. El bloque indicado responde por cerrar c
 
 | Hallazgo                              | Dónde quedó                                    | Bloque              |
 | ------------------------------------- | ---------------------------------------------- | ------------------- |
-| REV-1. Vuelta atrás sin pausa         | DT-1                                           | B1                  |
+| REV-1. Vuelta atrás sin pausa         | DT-1                                           | Cerrado en B1.4     |
 | REV-2. Orden de los acontecimientos   | DT-2                                           | Cerrado en B1.3     |
 | REV-3. Candado y aislamiento          | DT-3, T-6                                      | Cerrado en B1.2     |
 | REV-4. Dependencias entre bloques     | [Plan](../product/mvp-release-plan.md#bloques) | Resuelto en el plan |
 | REV-5. Datos sintéticos               | DT-4                                           | B0                  |
-| REV-6. Pausa y permisos               | DT-5, T-2                                      | B1                  |
+| REV-6. Pausa y permisos               | DT-5, T-2                                      | Cerrado en B1.4     |
 | REV-7. Revocación concurrente         | DT-6                                           | Cerrado en B1.2     |
 | REV-8. `exceptions` en los contratos  | DT-7                                           | B4                  |
 | REV-9. Migraciones y pooler           | DT-12                                          | B10                 |

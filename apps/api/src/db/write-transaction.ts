@@ -1,5 +1,7 @@
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 
+import { assertWritesAllowed } from './write-pause.js';
+
 /**
  * Tiempos de espera de las escrituras (T-12). Las mediciones están en el ADR 0009 y se repiten
  * con `scripts/measure-write-timeouts.ts`.
@@ -112,18 +114,35 @@ function classify(phase: Phase, error: unknown): unknown {
   return error;
 }
 
+export interface WriteOptions {
+  poolWaitMs?: number;
+  transactionMs?: number;
+  /** Solo para quitar acceso, que sigue disponible con la pausa. Todo lo demás se rechaza. */
+  allowPaused?: true;
+}
+
 /**
  * Transacción corta de escritura, en `ReadCommitted` y con los tiempos de T-12. No reintenta: las
  * escrituras no son idempotentes, así que decide quien llamó.
  *
  * `work` usa solo `tx` y no llama a servicios externos ni emite avisos: eso va después de que
  * esta función resuelve, cuando el cambio ya está confirmado.
+ *
+ * Es también el control de la pausa: se comprueba antes de pedir una conexión.
  */
 export async function runWriteTransaction<T>(
   prisma: PrismaClient,
   work: (tx: WriteTransaction) => Promise<T>,
-  timeouts: { poolWaitMs: number; transactionMs: number } = WRITE_TIMEOUTS,
+  {
+    poolWaitMs = WRITE_TIMEOUTS.poolWaitMs,
+    transactionMs = WRITE_TIMEOUTS.transactionMs,
+    allowPaused,
+  }: WriteOptions = {},
 ): Promise<T> {
+  if (!allowPaused) {
+    assertWritesAllowed();
+  }
+
   // La fase, y no el mensaje del error, dice si pudo haberse guardado algo.
   let phase: Phase = 'START';
 
@@ -140,8 +159,8 @@ export async function runWriteTransaction<T>(
       },
       {
         isolationLevel: 'ReadCommitted',
-        maxWait: timeouts.poolWaitMs,
-        timeout: timeouts.transactionMs,
+        maxWait: poolWaitMs,
+        timeout: transactionMs,
       },
     );
   } catch (error) {

@@ -78,8 +78,11 @@ jobs:
       TEST_DATABASE_URL: postgresql://runvista_test:runvista_test@127.0.0.1:5432/runvista_test
 
     steps:
+      # Con todo el historial: una integración ensaya la vuelta a la API de un commit anterior.
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

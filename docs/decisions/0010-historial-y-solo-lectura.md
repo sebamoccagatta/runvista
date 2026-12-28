@@ -54,7 +54,7 @@ El [ADR 0009](0009-candado-por-partida.md) dejó un único punto de entrada para
 - Actúa al registrar, dentro de la transacción: se rechaza todo, nunca queda el cambio sin su acontecimiento.
 - Se cuenta después del permiso. Quien no tiene acceso no ocupa memoria, y un colaborador que abusa no frena al propietario ni a otras partidas.
 - Usa el mismo limitador que el de IP, con hasta 10.000 claves. Las vencidas se eliminan juntas al llegar a ese número, no antes: la memoria está acotada, pero no baja sola.
-- **Si las 10.000 claves están vigentes, el límite cede: no se rechaza a nadie.** Se descarta la que está más cerca de vencer y su cuenta vuelve a cero. La memoria no crece. Para provocarlo hacen falta 10.000 pares de persona y partida registrando hechos en el mismo minuto, y el límite general de 120 escrituras por minuto e IP sigue activo. Rechazar a quien llega frenaría a personas ajenas al abuso, y contar en PostgreSQL agregaría una escritura a cada acción.
+- **Si las 10.000 claves están vigentes, el límite cede: no se rechaza a nadie.** Se descarta la entrada más antigua, que no es necesariamente la más próxima a vencer, y su cuenta vuelve a cero. La memoria no crece. Para provocarlo hacen falta 10.000 pares de persona y partida registrando hechos en el mismo minuto, y el límite general de 120 escrituras por minuto e IP sigue activo. Rechazar a quien llega frenaría a personas ajenas al abuso, y contar en PostgreSQL agregaría una escritura a cada acción.
 - El aviso corre después del `COMMIT` y la respuesta no lo espera. Si su consulta falla, solo queda una línea en el log. Usa las mismas 10.000 claves; en saturación, lo peor que puede pasar es repetir un aviso.
 - **No hay tope de cantidad** y no se borra nada, tampoco los anulados.
 
