@@ -4,6 +4,11 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import { reconcilePublishedTeams } from './team-reconciliation.js';
 import { TeamSynchronizer } from './team-synchronizer.js';
 
+// El sincronizador arrastra el cliente generado de Prisma, que las pruebas unitarias no tienen en CI.
+vi.mock('../../generated/prisma/client.js', () => ({
+  Prisma: { TransactionIsolationLevel: { Serializable: 'Serializable' } },
+}));
+
 afterEach(() => vi.restoreAllMocks());
 
 const upToDate = { found: true as const, changed: false as const, version: 1 };
