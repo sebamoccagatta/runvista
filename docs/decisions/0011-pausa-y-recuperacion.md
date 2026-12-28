@@ -65,7 +65,7 @@ Quitar un permiso frena la próxima sentencia, no un `COMMIT` pendiente. `confir
 - Las de otros roles no se tocan ni se esperan: el resultado dice cuántas hay. Pueden escribir, porque la pausa solo limita a la API; revisarlas es tarea de quien opera.
 - **Ante la duda, no hay pausa.** Una sesión cuyo rol o base no se puede saber se espera como si fuera de la API, y nunca se corta. Sin permiso para leer `pg_locks` o `pg_stat_activity`, falla.
 - Se niega a responder dentro de la transacción que pausa (`psql --single-transaction`): ahí los permisos ya se ven cambiados, pero los demás siguen escribiendo hasta el `COMMIT`.
-- **Transacciones preparadas** (`PREPARE TRANSACTION`): no tienen sesión y pueden confirmarse en cualquier momento. Si el rol de la API tiene alguna, falla y hay que resolverla a mano. Se comprobó en local con `max_prepared_transactions = 5`. PostgreSQL las trae desactivadas, también en CI, donde la integración informa que no las comprobó. En Neon no se verificó.
+- **Transacciones preparadas** (`PREPARE TRANSACTION`): no tienen sesión y pueden confirmarse en cualquier momento. Si el rol de la API tiene alguna, falla y hay que resolverla a mano. Se buscan después de cada lectura de `pg_locks`, también la última: una transacción abierta puede prepararse durante la espera, y ahí deja de figurar entre las pendientes sin haber terminado. Se comprobó en local con `max_prepared_transactions = 5`. PostgreSQL las trae desactivadas, también en CI, donde la integración informa que no las comprobó. En Neon no se verificó.
 
 ### Publicaciones pendientes
 

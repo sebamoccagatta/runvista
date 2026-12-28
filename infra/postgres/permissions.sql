@@ -325,19 +325,21 @@ BEGIN
   END IF;
 
   LOOP
-    -- Una transacción preparada no tiene sesión y se puede confirmar en cualquier momento.
+    waiting := ARRAY(
+      SELECT l.virtualxid FROM pg_locks l
+      WHERE l.locktype = 'virtualxid' AND l.granted AND l.virtualxid = l.virtualtransaction
+        AND l.virtualxid = ANY (waiting)
+    );
+
+    -- Una transacción preparada no tiene sesión y se puede confirmar en cualquier momento. Se busca
+    -- después de leer `pg_locks`: PREPARE la publica antes de soltar su `virtualxid`, así que una
+    -- que ya no figura arriba terminó o aparece acá. Al revés, podría escaparse entre las dos.
     IF EXISTS (
       SELECT FROM pg_prepared_xacts p JOIN pg_roles r ON r.rolname = p.owner
       WHERE r.oid = api AND p.database = current_database()
     ) THEN
       RAISE EXCEPTION 'The API role has prepared transactions: resolve them by hand';
     END IF;
-
-    waiting := ARRAY(
-      SELECT l.virtualxid FROM pg_locks l
-      WHERE l.locktype = 'virtualxid' AND l.granted AND l.virtualxid = l.virtualtransaction
-        AND l.virtualxid = ANY (waiting)
-    );
 
     EXIT WHEN cardinality(waiting) = 0;
 

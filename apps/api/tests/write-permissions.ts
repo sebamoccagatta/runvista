@@ -54,6 +54,9 @@ async function readGrants({ owner }: SeparatedRoles): Promise<string[]> {
   return rows.map(({ item }) => item);
 }
 
+/** Candado consultivo con el que una prueba detiene al drenaje en un punto exacto. */
+const GATE = 4711;
+
 /** Una transacción abierta hasta que se la suelte, después de ejecutar `first`. */
 async function openTransaction(prisma: DatabaseClient, first: string) {
   let release!: (next?: string) => void;
@@ -488,6 +491,44 @@ async function checkUncertainty({ admin, api, operate }: SeparatedRoles, write: 
   await api.$executeRawUnsafe(`ROLLBACK PREPARED 'runvista_test'`);
   await operate('confirm-pause', quick);
   console.log('✓ A prepared transaction of the API role prevents the pause');
+
+  // Estaba abierta al empezar y se prepara justo después de que el drenaje buscó preparadas: pierde
+  // su `virtualxid` sin haber terminado. La vista solo detiene al drenaje en ese punto.
+  await operate('restore-writes', { previous_api: 'stopped' });
+  const preparing = await openTransaction(api, write);
+  await operate('pause-writes');
+
+  const gate = await openTransaction(admin, `SELECT pg_advisory_xact_lock(${GATE})`);
+  const confirmation = operate(
+    'confirm-pause',
+    { drain_seconds: '20' },
+    `CREATE FUNCTION pg_temp.read_then_wait() RETURNS SETOF pg_catalog.pg_prepared_xacts
+     LANGUAGE plpgsql AS $$
+     BEGIN
+       RETURN QUERY SELECT * FROM pg_catalog.pg_prepared_xacts;
+       PERFORM pg_advisory_xact_lock(${GATE});
+     END $$;
+     CREATE TEMP VIEW pg_prepared_xacts AS SELECT * FROM pg_temp.read_then_wait()`,
+  ).then(
+    ({ results }) => results.join(),
+    (error: unknown) => String(error),
+  );
+
+  await waitUntil(async () => {
+    const waiting = await admin.$queryRaw<unknown[]>`
+      SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = ${GATE}::int AND NOT granted
+    `;
+
+    return waiting.length > 0;
+  }, 'the drain to look for prepared transactions');
+  assert.equal(await preparing.finish(`PREPARE TRANSACTION 'runvista_test'`), null);
+  assert.equal(await gate.finish(), null);
+
+  const answer = await confirmation;
+  await api.$executeRawUnsafe(`ROLLBACK PREPARED 'runvista_test'`);
+  assert.match(answer, /has prepared transactions/);
+  await operate('confirm-pause', quick);
+  console.log('✓ A transaction prepared during the wait prevents the pause');
 }
 
 /** Lo que queda permitido alcanza para cada operación, hace falta, y no habilita nada más. */
