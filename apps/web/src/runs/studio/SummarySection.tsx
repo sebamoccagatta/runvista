@@ -8,14 +8,16 @@ import {
   getRejectedWriteMessage,
   getRunErrorMessage,
   isWriteOutcomeUnknown,
+  RunApiError,
   updateRun,
 } from '../api/runs.api';
 import { getRunBadges } from '../badges/badges.api';
 import { leaveRun } from '../collaborators/collaborators.api';
+import { LeaveRunDialog } from '../collaborators/LeaveRunDialog';
 import { DeleteRunDialog } from '../components/DeleteRunDialog';
 import { RunForm, type RunFormValues } from '../components/RunForm';
 import { SaveReviewNotice } from '../components/SaveReviewNotice';
-import { useSaveReview } from '../components/use-save-review';
+import type { useSaveReview } from '../components/use-save-review';
 import { CHALLENGE_LABELS, getRunConfiguration } from '../configuration/configuration.api';
 import { RouteMotif } from '../library/RouteMotif';
 import { LIBRARY_STATUS_COLORS } from '../library/status-colors';
@@ -62,6 +64,20 @@ async function loadGameInfo(
     : { status: 'unset' };
 }
 
+function getLeaveErrorMessage(error: unknown): string {
+  if (error instanceof RunApiError) {
+    if (error.status === 401) {
+      return 'Tu sesión expiró. Iniciá sesión nuevamente.';
+    }
+
+    if (error.status === 404) {
+      return 'La partida ya no existe o ya no tenés acceso a ella.';
+    }
+  }
+
+  return getRejectedWriteMessage(error) ?? 'No pudimos sacarte de la partida. Intentá nuevamente.';
+}
+
 function matchesRun(values: RunFormValues, run: Run): boolean {
   return (
     values.title === run.title &&
@@ -105,19 +121,14 @@ function SectionLink({
 }
 
 export function SummarySection() {
-  const { run, isOwner, live, onRunChange, refreshRun } = useStudio();
+  const { run, isOwner, live, onRunChange, runReview } = useStudio();
   const navigate = useNavigate();
 
   const [gameInfo, setGameInfo] = useState<GameInfo>({ status: 'loading' });
 
-  const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [action, setAction] = useState<'edit' | 'delete' | 'leave' | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const editReview = useSaveReview(async () => (await refreshRun()) !== null);
-
-  const [leaving, setLeaving] = useState(false);
-  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   // Las medallas cambian con el juego: para un colaborador, su aviso en vivo también refresca esto.
   const gameVersion = isOwner ? 0 : live.badges;
@@ -140,99 +151,83 @@ export function SummarySection() {
     return () => controller.abort();
   }, [run.id, isOwner, gameVersion]);
 
-  function openEdit() {
+  function openAction(next: 'edit' | 'delete' | 'leave') {
+    if (runReview.blocked) {
+      return;
+    }
+
+    runReview.clear();
     setActionError(null);
-    editReview.clear();
-    setEditing(true);
+    setAction(next);
   }
 
-  async function handleSave(values: RunFormValues) {
-    if (busy || editReview.blocked) {
+  /** Cerrar no levanta el bloqueo: si falta consultar la partida, el aviso pasa a la sección. */
+  function closeAction() {
+    setAction(null);
+    setActionError(null);
+
+    if (!runReview.blocked) {
+      runReview.clear();
+    }
+  }
+
+  /** `write` termina la acción si salió bien; su resultado desconocido nunca se da por hecho. */
+  async function attempt(write: () => Promise<void>, getMessage: (error: unknown) => string) {
+    if (busy || runReview.blocked) {
       return;
     }
 
     setBusy(true);
     setActionError(null);
-    editReview.clear();
+    runReview.clear();
 
     try {
-      onRunChange({ ...run, ...(await updateRun(run.id, values)) });
-      setEditing(false);
+      await write();
     } catch (error) {
       if (isWriteOutcomeUnknown(error)) {
-        // El formulario queda abierto con lo escrito; antes de repetir se consulta la partida.
-        await editReview.check();
+        // Si la partida ya no está disponible, el contenedor lo muestra y la sección se desmonta.
+        await runReview.check();
       } else {
-        setActionError(getRunErrorMessage(error, 'update'));
+        setActionError(getMessage(error));
       }
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleDelete() {
-    if (busy) {
-      return;
-    }
-
-    setBusy(true);
-    setActionError(null);
-
-    try {
-      await deleteRun(run.id);
-      navigate('/app', { replace: true });
-    } catch (error) {
-      if (isWriteOutcomeUnknown(error)) {
-        // Si ya no existe, el contenedor lo muestra y esta sección se desmonta.
-        const current = await refreshRun();
-
-        setActionError(
-          current
-            ? 'No pudimos confirmar la eliminación. La partida todavía figura en Runvista: revisala antes de volver a intentarlo.'
-            : 'No pudimos confirmar la eliminación ni consultar la partida. Cerrá este aviso y revisá tu biblioteca antes de volver a intentarlo.',
-        );
-      } else {
-        setActionError(getRunErrorMessage(error, 'delete'));
-      }
-
-      setBusy(false);
-    }
+  function handleSave(values: RunFormValues) {
+    return attempt(
+      async () => {
+        onRunChange({ ...run, ...(await updateRun(run.id, values)) });
+        setAction(null);
+      },
+      (error) => getRunErrorMessage(error, 'update'),
+    );
   }
 
-  async function handleLeave() {
-    if (leaving) {
-      return;
-    }
+  function handleDelete() {
+    return attempt(
+      async () => {
+        await deleteRun(run.id);
+        navigate('/app', { replace: true });
+      },
+      (error) => getRunErrorMessage(error, 'delete'),
+    );
+  }
 
-    if (
-      !window.confirm('¿Salir de esta partida? Dejás de ver y editar su equipo y sus medallas.')
-    ) {
-      return;
-    }
-
-    setLeaving(true);
-    setLeaveError(null);
-
-    try {
+  function handleLeave() {
+    return attempt(async () => {
       await leaveRun(run.id);
       navigate('/app', { replace: true });
-    } catch (error) {
-      if (isWriteOutcomeUnknown(error)) {
-        const current = await refreshRun();
+    }, getLeaveErrorMessage);
+  }
 
-        setLeaveError(
-          current
-            ? 'No pudimos confirmar la salida. Todavía figurás como colaborador de esta partida.'
-            : 'No pudimos confirmar la salida ni consultar la partida. Revisá tu biblioteca antes de volver a intentarlo.',
-        );
-      } else {
-        setLeaveError(
-          getRejectedWriteMessage(error) ?? 'No pudimos sacarte de la partida. Intentá nuevamente.',
-        );
-      }
-
-      setLeaving(false);
-    }
+  function reviewNotice(message: string) {
+    return (
+      <SaveReviewNotice review={runReview.review} onCheck={() => void runReview.check()}>
+        {message}
+      </SaveReviewNotice>
+    );
   }
 
   return (
@@ -337,16 +332,19 @@ export function SummarySection() {
 
           {isOwner ? (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={secondaryButton} onClick={openEdit}>
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={runReview.blocked}
+                onClick={() => openAction('edit')}
+              >
                 Editar partida
               </button>
               <button
                 type="button"
                 className={`${buttonStyles('ghost')} text-danger! hover:bg-danger/10!`}
-                onClick={() => {
-                  setActionError(null);
-                  setRemoving(true);
-                }}
+                disabled={runReview.blocked}
+                onClick={() => openAction('delete')}
               >
                 Eliminar partida
               </button>
@@ -355,42 +353,59 @@ export function SummarySection() {
             <button
               type="button"
               className={secondaryButton}
-              disabled={leaving}
-              onClick={() => void handleLeave()}
+              disabled={runReview.blocked}
+              onClick={() => openAction('leave')}
             >
-              {leaving ? 'Saliendo...' : 'Salir de esta partida'}
+              Salir de esta partida
             </button>
           )}
         </section>
 
-        {leaveError && (
-          <p role="alert" className="text-sm text-danger">
-            {leaveError}
-          </p>
-        )}
+        {action === null &&
+          reviewNotice(
+            'Ya actualizamos los datos de la partida. Revisalos antes de repetir el cambio.',
+          )}
       </StudioMain>
 
       {/* Fuera de <main>: su separación vertical movería el fondo de los diálogos. */}
-      {isOwner && editing && (
-        <ModalDialog titleId="run-form-heading" locked={busy} onClose={() => setEditing(false)}>
+      {isOwner && action === 'edit' && (
+        <ModalDialog titleId="run-form-heading" locked={busy} onClose={closeAction}>
           <EditRunForm
             run={run}
             saving={busy}
             error={actionError}
-            review={editReview}
-            onCancel={() => setEditing(false)}
+            review={runReview}
+            onCancel={closeAction}
             onSubmit={handleSave}
           />
         </ModalDialog>
       )}
 
-      {isOwner && removing && (
+      {isOwner && action === 'delete' && (
         <DeleteRunDialog
           run={run}
           deleting={busy}
           error={actionError}
-          onCancel={() => setRemoving(false)}
+          blocked={runReview.blocked}
+          notice={reviewNotice(
+            'La partida todavía figura en Runvista: revisala antes de volver a eliminarla.',
+          )}
+          onCancel={closeAction}
           onConfirm={() => void handleDelete()}
+        />
+      )}
+
+      {!isOwner && action === 'leave' && (
+        <LeaveRunDialog
+          runTitle={run.title}
+          leaving={busy}
+          blocked={runReview.blocked}
+          error={actionError}
+          notice={reviewNotice(
+            'Todavía tenés acceso a esta partida. Si querés salir, podés volver a intentarlo.',
+          )}
+          onCancel={closeAction}
+          onConfirm={() => void handleLeave()}
         />
       )}
     </>

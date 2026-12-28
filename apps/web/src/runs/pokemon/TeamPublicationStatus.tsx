@@ -24,7 +24,15 @@ interface TeamPublicationStatusProps {
   teamVersion: string;
 }
 
-/** Estado del equipo en OBS. La publicación es automática; el botón la fuerza. */
+/** Dos consultas pueden llegar desordenadas y la versión nunca baja: vale la más alta. */
+function latest(current: TeamPublication | undefined, next: TeamPublication): TeamPublication {
+  return current && (!next || next.version < current.version) ? current : next;
+}
+
+/**
+ * Última publicación del equipo y recuperación manual. La API solo informa versión y fecha: no
+ * alcanza para afirmar que falta publicar algo ni que OBS lo recibió, así que no se afirma.
+ */
 export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationStatusProps) {
   // `undefined`: todavía no se sabe.
   const [publication, setPublication] = useState<TeamPublication | undefined>(undefined);
@@ -34,7 +42,9 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
   const [error, setError] = useState<string | null>(null);
 
   const { review, check, clear, blocked } = useSaveReview(async () => {
-    setPublication(await getTeamPublication(runId));
+    const current = await getTeamPublication(runId);
+
+    setPublication((previous) => latest(previous, current));
     setLoadFailed(false);
 
     return true;
@@ -46,7 +56,7 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
     getTeamPublication(runId, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
-          setPublication(result);
+          setPublication((previous) => latest(previous, result));
           setLoadFailed(false);
         }
       })
@@ -70,7 +80,9 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
     clear();
 
     try {
-      setPublication(await publishTeam(runId));
+      const result = await publishTeam(runId);
+
+      setPublication((previous) => latest(previous, result));
       setLoadFailed(false);
       setPublished(true);
     } catch (cause) {
@@ -106,7 +118,7 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
             Equipo en OBS
           </h2>
           <p className="text-xs leading-5 text-text-secondary">
-            Se publica solo cuando cambia el equipo. {status}
+            La publicación es automática. Usá el botón solo si OBS quedó desactualizado. {status}
           </p>
         </div>
         <button
@@ -120,7 +132,9 @@ export function TeamPublicationStatus({ runId, teamVersion }: TeamPublicationSta
       </div>
 
       <p role="status" className={published ? 'text-sm text-success' : 'sr-only'}>
-        {published ? 'Equipo publicado en OBS.' : ''}
+        {published
+          ? 'Equipo publicado. Runvista no puede comprobar si OBS ya lo está mostrando.'
+          : ''}
       </p>
 
       {error && (

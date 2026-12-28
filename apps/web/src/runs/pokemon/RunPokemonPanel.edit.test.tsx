@@ -30,7 +30,7 @@ vi.mock('./EditPokemonDialog', () => ({
   }: {
     pokemon: RunPokemon;
     onUpdated: (pokemon: RunPokemon) => void;
-    onClose: () => void;
+    onClose: (unresolved?: boolean) => void;
   }) => (
     <div role="dialog" aria-label={`Editar ${pokemon.nickname}`}>
       <button
@@ -47,8 +47,12 @@ vi.mock('./EditPokemonDialog', () => ({
         Simular guardado
       </button>
 
-      <button type="button" onClick={onClose}>
+      <button type="button" onClick={() => onClose()}>
         Simular cancelación
+      </button>
+
+      <button type="button" onClick={() => onClose(true)}>
+        Simular cierre sin comprobar
       </button>
     </div>
   ),
@@ -127,6 +131,22 @@ describe('RunPokemonPanel editing', () => {
         name: 'Pica',
       }),
     ).toBeDefined();
+  });
+
+  it('blocks every card when closing with a save that could not be checked', async () => {
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} />);
+
+    const edit = await screen.findByRole('button', { name: 'Editar Pica' });
+
+    fireEvent.click(edit);
+    vi.mocked(listRunPokemon).mockRejectedValueOnce(new Error('network'));
+    fireEvent.click(screen.getByRole('button', { name: 'Simular cierre sin comprobar' }));
+
+    const recheck = await screen.findByRole('button', { name: 'Volver a consultar' });
+
+    expect(edit).toHaveProperty('disabled', true);
+    fireEvent.click(recheck);
+    await waitFor(() => expect(edit).toHaveProperty('disabled', false));
   });
 
   it('updates the card and shiny sprite after saving', async () => {

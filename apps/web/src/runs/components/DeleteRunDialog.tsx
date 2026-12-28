@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { primaryButton, secondaryButton, type Run } from '../types';
 
@@ -6,6 +6,9 @@ interface DeleteRunDialogProps {
   run: Run;
   deleting: boolean;
   error: string | null;
+  /** Queda una eliminación sin confirmar que todavía no se pudo comprobar. */
+  blocked?: boolean;
+  notice?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -14,6 +17,8 @@ export function DeleteRunDialog({
   run,
   deleting,
   error,
+  blocked = false,
+  notice,
   onCancel,
   onConfirm,
 }: DeleteRunDialogProps) {
@@ -137,6 +142,8 @@ export function DeleteRunDialog({
           </p>
         )}
 
+        {notice && <div className="mt-5 empty:hidden">{notice}</div>}
+
         <div className="mt-7 flex flex-wrap justify-end gap-3">
           <button
             ref={cancelButtonRef}
@@ -150,7 +157,7 @@ export function DeleteRunDialog({
 
           <button
             type="button"
-            disabled={deleting}
+            disabled={deleting || blocked}
             onClick={onConfirm}
             className={`${primaryButton} bg-red-500 hover:bg-red-600`}
           >

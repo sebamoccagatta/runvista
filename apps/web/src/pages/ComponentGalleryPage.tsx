@@ -5,7 +5,10 @@ import {
   Badge,
   Button,
   Card,
+  ModalBody,
   ModalDialog,
+  ModalFooter,
+  ModalHeader,
   StatusIndicator,
   PokemonTypeBadge,
   POKEMON_TYPES,
@@ -202,13 +205,15 @@ function App() {
 
             {dialogOpen && (
               <ModalDialog titleId="gallery-dialog-title" onClose={() => setDialogOpen(false)}>
-                <h2 id="gallery-dialog-title" className="text-2xl font-bold">
-                  Example dialog
-                </h2>
-
-                <Button className="mt-6" onClick={() => setDialogOpen(false)}>
-                  Close
-                </Button>
+                <ModalHeader>
+                  <h2 id="gallery-dialog-title" className="text-2xl font-bold">
+                    Example dialog
+                  </h2>
+                </ModalHeader>
+                <ModalBody>Only the body scrolls.</ModalBody>
+                <ModalFooter>
+                  <Button onClick={() => setDialogOpen(false)}>Close</Button>
+                </ModalFooter>
               </ModalDialog>
             )}
           </Card>

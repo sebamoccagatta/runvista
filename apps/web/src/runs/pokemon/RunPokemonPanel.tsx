@@ -239,6 +239,7 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
   const [movingId, setMovingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [creating, setCreating] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -449,7 +450,7 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
           )}
 
           <SaveReviewNotice review={moveReview.review} onCheck={() => void moveReview.check()}>
-            Ya actualizamos la lista. Revisá dónde está el Pokémon antes de volver a moverlo.
+            Ya actualizamos la lista. Revisá cómo quedó el Pokémon antes de repetir el cambio.
           </SaveReviewNotice>
 
           <div
@@ -458,50 +459,58 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
             aria-labelledby={`pokemon-tab-${tab}`}
             className="space-y-5"
           >
-            {tab === 'team' ? (
-              <>
-                <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
-                  {TEAM_SLOTS.map((slot) => {
-                    const member = lists.team.find((item) => item.teamSlot === slot);
+            {/* Montado en todas las pestañas: cambiar de una a otra no repite la consulta ni
+                habilita otra publicación mientras hay una en curso. */}
+            {tab === 'team' && (
+              <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                {TEAM_SLOTS.map((slot) => {
+                  const member = lists.team.find((item) => item.teamSlot === slot);
 
-                    return (
-                      <div key={slot} className="flex min-w-0 flex-col gap-1.5">
-                        <p className="px-1 text-xs font-medium text-text-secondary">
-                          Posición {slot}
-                        </p>
+                  return (
+                    <div key={slot} className="flex min-w-0 flex-col gap-1.5">
+                      <p className="px-1 text-xs font-medium text-text-secondary">
+                        Posición {slot}
+                      </p>
 
-                        <div className="flex flex-1 flex-col">
-                          {member ? renderPokemonCard(member) : <EmptyTeamSlot slot={slot} />}
-                        </div>
+                      <div className="flex flex-1 flex-col">
+                        {member ? renderPokemonCard(member) : <EmptyTeamSlot slot={slot} />}
                       </div>
-                    );
-                  })}
-                </div>
-
-                <TeamPublicationStatus
-                  runId={runId}
-                  teamVersion={lists.team.map((item) => `${item.id}:${item.updatedAt}`).join()}
-                />
-              </>
-            ) : lists[tab].length === 0 ? (
-              <p className="rounded-card border border-dashed border-border p-8 text-center text-sm text-text-secondary">
-                {tab === 'box'
-                  ? 'Todavía no hay Pokémon en la caja.'
-                  : 'No hay Pokémon en el cementerio.'}
-              </p>
-            ) : (
-              <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]">
-                {lists[tab].map(renderPokemonCard)}
+                    </div>
+                  );
+                })}
               </div>
             )}
+            <div hidden={tab !== 'team'}>
+              <TeamPublicationStatus
+                runId={runId}
+                teamVersion={lists.team.map((item) => `${item.id}:${item.updatedAt}`).join()}
+              />
+            </div>
+            {tab !== 'team' &&
+              (lists[tab].length === 0 ? (
+                <p className="rounded-card border border-dashed border-border p-8 text-center text-sm text-text-secondary">
+                  {tab === 'box'
+                    ? 'Todavía no hay Pokémon en la caja.'
+                    : 'No hay Pokémon en el cementerio.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]">
+                  {lists[tab].map(renderPokemonCard)}
+                </div>
+              ))}
           </div>
 
-          <RegisterPokemonDialog open={registering} onClose={() => setRegistering(false)}>
+          <RegisterPokemonDialog
+            open={registering}
+            locked={creating}
+            onClose={() => setRegistering(false)}
+          >
             <CreatePokemonForm
               runId={runId}
               occupiedSlots={occupiedSlots}
               onCreated={handleCreated}
               onRequery={requeryPokemon}
+              onSavingChange={setCreating}
               onShowList={() => setRegistering(false)}
             />
           </RegisterPokemonDialog>
@@ -512,7 +521,14 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
               pokemon={editingPokemon}
               onUpdated={handleUpdated}
               onRequery={requeryPokemon}
-              onClose={() => setEditingId(null)}
+              onClose={(unresolved) => {
+                setEditingId(null);
+
+                // Descartar el formulario no levanta el bloqueo: antes hay que ver qué se guardó.
+                if (unresolved) {
+                  void moveReview.check();
+                }
+              }}
             />
           )}
         </>

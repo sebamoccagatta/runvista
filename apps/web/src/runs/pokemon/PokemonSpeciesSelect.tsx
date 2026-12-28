@@ -91,6 +91,11 @@ export function PokemonSpeciesSelect({
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Escape') {
+      if (open) {
+        // Solo cierra la lista: el diálogo que la contiene ignora la tecla.
+        event.preventDefault();
+      }
+
       setOpen(false);
       return;
     }

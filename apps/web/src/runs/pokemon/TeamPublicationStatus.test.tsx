@@ -56,7 +56,7 @@ describe('TeamPublicationStatus', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Publicar ahora' }));
 
-    expect(await screen.findByText('Equipo publicado en OBS.')).toBeDefined();
+    expect(await screen.findByText(/^Equipo publicado\./)).toBeDefined();
     expect(calls('POST')[0]![0]).toContain(`/api/runs/${runId}/pokemon/publish`);
   });
 
@@ -74,7 +74,49 @@ describe('TeamPublicationStatus', () => {
     expect(await screen.findByText(/Comparala antes de volver a publicar/)).toBeDefined();
     expect(calls('POST')).toHaveLength(1);
     expect(calls('GET')).toHaveLength(2);
-    expect(screen.queryByText('Equipo publicado en OBS.')).toBeNull();
+    expect(screen.queryByText(/^Equipo publicado\./)).toBeNull();
+  });
+
+  it('sends one publication at a time and keeps the newest answer', async () => {
+    let answerGet!: (response: Response) => void;
+    let answerPost!: (response: Response) => void;
+
+    fetchMock.mockImplementation(
+      (_path, options) =>
+        new Promise((resolve) => {
+          if (options.method === 'POST') {
+            answerPost = resolve;
+          } else {
+            answerGet = resolve;
+          }
+        }),
+    );
+
+    render(<TeamPublicationStatus runId={runId} teamVersion="a" />);
+
+    const button = screen.getByRole('button', { name: 'Publicar ahora' });
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toHaveProperty('disabled', true);
+    expect(calls('POST')).toHaveLength(1);
+
+    const newer = { version: 4, publishedAt: '2026-12-21T15:00:00.000Z' };
+
+    answerPost(new Response(JSON.stringify({ publication: newer })));
+    expect(await screen.findByText(/Última publicación: 21/)).toBeDefined();
+
+    answerGet(new Response(JSON.stringify({ publication })));
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+    expect(screen.getByText(/Última publicación: 21/)).toBeDefined();
+  });
+
+  it('says when the status is not available', async () => {
+    fetchMock.mockImplementation(() => respond({}, 500));
+
+    render(<TeamPublicationStatus runId={runId} teamVersion="a" />);
+
+    expect(await screen.findByText(/No pudimos consultar la última publicación/)).toBeDefined();
   });
 
   it('explains that nothing was published while writes are paused', async () => {

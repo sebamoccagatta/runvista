@@ -115,6 +115,12 @@ function Probe() {
       <button type="button" onClick={() => navigate(-1)}>
         Atrás del navegador
       </button>
+      <button
+        type="button"
+        onClick={() => navigate('/app/runs/750e8400-e29b-41d4-a716-446655440000')}
+      >
+        Ir a otra partida
+      </button>
     </>
   );
 }
@@ -337,6 +343,26 @@ describe('estudio: conexión en vivo', () => {
     await waitFor(() => expect(getRunBadges).toHaveBeenCalledTimes(loads + 1));
   });
 
+  it('closes the connection when leaving the studio or opening another run', async () => {
+    const other = { ...run, id: '750e8400-e29b-41d4-a716-446655440000', title: 'Otra partida' };
+
+    vi.mocked(getRun).mockImplementation((id) => Promise.resolve(id === other.id ? other : run));
+    open();
+
+    await heading('Pokémon Y');
+    await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a otra partida' }));
+    await heading('Otra partida');
+    await waitFor(() => expect(FakeEventSource.opened).toHaveLength(2));
+    expect(FakeEventSource.opened[0]!.readyState).toBe(FakeEventSource.CLOSED);
+
+    fireEvent.click(screen.getByRole('link', { name: /Mis partidas/ }));
+    await screen.findByText('Dashboard de prueba');
+    expect(FakeEventSource.opened).toHaveLength(2);
+    expect(FakeEventSource.opened[1]!.readyState).toBe(FakeEventSource.CLOSED);
+  });
+
   it('shows the run as unavailable, without a connection warning, when access is lost', async () => {
     vi.mocked(getRun)
       .mockResolvedValueOnce(run)
@@ -544,6 +570,31 @@ describe('resumen', () => {
     expect(deleteRun).toHaveBeenCalledWith(run.id);
   });
 
+  it('does not allow repeating an unknown deletion that could not be checked', async () => {
+    vi.mocked(deleteRun).mockRejectedValue(
+      new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
+    );
+    vi.mocked(getRun).mockResolvedValueOnce(run).mockRejectedValue(new Error('network'));
+
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar partida' }));
+
+    const dialog = screen.getByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Eliminar partida' });
+
+    fireEvent.click(confirm);
+    await within(dialog).findByRole('button', { name: 'Volver a consultar' });
+    expect(confirm).toHaveProperty('disabled', true);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('button', { name: 'Eliminar partida' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(deleteRun).toHaveBeenCalledTimes(1);
+  });
+
   it('does not take an unknown deletion as done while the run still exists', async () => {
     vi.mocked(deleteRun).mockRejectedValue(
       new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
@@ -567,38 +618,88 @@ describe('resumen: salir de la partida', () => {
     vi.mocked(getRun).mockResolvedValue(collaboratorRun);
   });
 
-  it('lets a collaborator leave, and goes back to their runs', async () => {
-    vi.mocked(leaveRun).mockResolvedValue(undefined);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-
+  async function openLeave() {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Salir de esta partida' }));
+
+    return screen.getByRole('alertdialog', { name: '¿Salir de esta partida?' });
+  }
+
+  const confirmLeave = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: 'Salir de la partida' });
+
+  it('explains the loss of access, and leaves only after confirming', async () => {
+    vi.mocked(leaveRun).mockResolvedValue(undefined);
+
+    const dialog = await openLeave();
+
+    expect(within(dialog).getByText(/Vas a perder el acceso a/)).toBeDefined();
+    expect(leaveRun).not.toHaveBeenCalled();
+
+    fireEvent.click(confirmLeave(dialog));
 
     expect(await screen.findByText('Dashboard de prueba')).toBeDefined();
-    expect(leaveRun).toHaveBeenCalledWith(run.id);
+    expect(leaveRun).toHaveBeenCalledExactlyOnceWith(run.id);
   });
 
-  it('does not leave unless the collaborator confirms', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it('does not leave when cancelled', async () => {
+    const dialog = await openLeave();
 
-    open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Salir de esta partida' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
 
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(leaveRun).not.toHaveBeenCalled();
     expect(url()).toBe(base);
   });
 
   it('tells the collaborator when leaving fails and stays on the run', async () => {
     vi.mocked(leaveRun).mockRejectedValue(new Error('network'));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
 
-    open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Salir de esta partida' }));
+    const dialog = await openLeave();
 
-    expect(await screen.findByRole('alert')).toHaveProperty(
+    fireEvent.click(confirmLeave(dialog));
+
+    expect(await within(dialog).findByRole('alert')).toHaveProperty(
       'textContent',
       'No pudimos sacarte de la partida. Intentá nuevamente.',
     );
-    expect(screen.getByRole('button', { name: 'Salir de esta partida' })).toBeDefined();
+    expect(url()).toBe(base);
+  });
+
+  it('keeps an unknown result blocked, also from another section, until the run is read', async () => {
+    vi.mocked(leaveRun).mockRejectedValue(new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'));
+    vi.mocked(getRun)
+      .mockResolvedValueOnce(collaboratorRun)
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue(collaboratorRun);
+
+    const dialog = await openLeave();
+
+    fireEvent.click(confirmLeave(dialog));
+    await within(dialog).findByRole('button', { name: 'Volver a consultar' });
+    expect(confirmLeave(dialog)).toHaveProperty('disabled', true);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(within(sidebar()).getByRole('link', { name: 'Progreso' }));
+    await heading('Progreso');
+    fireEvent.click(within(sidebar()).getByRole('link', { name: 'Resumen' }));
+
+    const leave = await screen.findByRole('button', { name: 'Salir de esta partida' });
+
+    expect(leave).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a consultar' }));
+    await waitFor(() => expect(leave).toHaveProperty('disabled', false));
+    expect(leaveRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the run as unavailable, without claiming why, when it is gone after an unknown result', async () => {
+    vi.mocked(leaveRun).mockRejectedValue(new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'));
+    vi.mocked(getRun)
+      .mockResolvedValueOnce(collaboratorRun)
+      .mockRejectedValue(new RunApiError('Not found', 404));
+
+    fireEvent.click(confirmLeave(await openLeave()));
+
+    await heading('No encontramos esta partida');
   });
 });
