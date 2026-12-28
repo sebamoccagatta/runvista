@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 
 import { Card } from '@runvista/ui';
 
-import { RunApiError } from '../api/runs.api';
+import { RunApiError, getRejectedWriteMessage, isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
 import { formatRunDate, primaryButton, secondaryButton } from '../types';
 
 import {
   buildInvitationUrl,
-  CollaboratorApiError,
   createInvitation,
   listCollaborators,
   removeCollaborator,
@@ -23,7 +24,13 @@ interface CollaboratorsPanelProps {
 type LoadState = 'loading' | 'ready' | 'error';
 
 function getActionError(error: unknown): string {
-  if (error instanceof CollaboratorApiError) {
+  const rejected = getRejectedWriteMessage(error);
+
+  if (rejected) {
+    return rejected;
+  }
+
+  if (error instanceof RunApiError) {
     if (error.code === 'RUN_FULL') {
       return 'Esta partida ya tiene el máximo de colaboradores.';
     }
@@ -55,6 +62,12 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { review, check, clear, track, blocked } = useSaveReview('collaborators', async () => {
+    setData(await listCollaborators(runId));
+
+    return true;
+  });
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -83,19 +96,24 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
   }
 
   async function handleCreate() {
-    if (creating) {
+    if (creating || blocked) {
       return;
     }
 
     setCreating(true);
     setError(null);
+    clear();
     setCopied(false);
 
     try {
-      setCreated(await createInvitation(runId));
+      setCreated(await track(createInvitation(runId)));
       await refresh();
     } catch (cause) {
-      setError(getActionError(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getActionError(cause));
+      }
     } finally {
       setCreating(false);
     }
@@ -112,30 +130,37 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
   }
 
   async function handleRevoke(invitationId: string) {
-    if (busyId) {
+    if (busyId || blocked) {
       return;
     }
 
     setBusyId(invitationId);
     setError(null);
+    clear();
 
     try {
-      await revokeInvitation(runId, invitationId);
+      await track(revokeInvitation(runId, invitationId));
 
       // El enlace recién creado deja de servir: no lo seguimos mostrando.
       if (created?.invitationId === invitationId) {
         setCreated(null);
       }
     } catch (cause) {
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+        return;
+      }
+
       setError(getActionError(cause));
     } finally {
       setBusyId(null);
-      await refresh();
     }
+
+    await refresh();
   }
 
   async function handleRemove(userId: string, displayName: string) {
-    if (busyId) {
+    if (busyId || blocked) {
       return;
     }
 
@@ -147,33 +172,29 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
 
     setBusyId(userId);
     setError(null);
+    clear();
 
     try {
-      await removeCollaborator(runId, userId);
+      await track(removeCollaborator(runId, userId));
     } catch (cause) {
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+        return;
+      }
+
       setError(getActionError(cause));
     } finally {
       setBusyId(null);
-      await refresh();
     }
+
+    await refresh();
   }
 
   const link = created ? buildInvitationUrl(created.token, window.location.origin) : null;
 
   return (
-    <section aria-labelledby="collaborators-heading">
-      <Card className="p-6 sm:p-8">
-        <div className="mb-6">
-          <h3 id="collaborators-heading" className="text-xl font-bold">
-            Colaboradores
-          </h3>
-
-          <p className="mt-2 text-sm text-text-secondary">
-            Invitá a alguien a ayudarte en esta partida. Puede registrar y mover Pokémon y marcar
-            medallas; la configuración y los overlays siguen siendo tuyos.
-          </p>
-        </div>
-
+    <section aria-label="Accesos e invitaciones" className="max-w-3xl">
+      <Card className="p-5 sm:p-6">
         {loadState === 'loading' && (
           <p role="status" className="text-sm text-text-secondary">
             Cargando colaboradores...
@@ -182,7 +203,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
 
         {loadState === 'error' && (
           <div className="space-y-4">
-            <p role="alert" className="text-sm text-red-300">
+            <p role="alert" className="text-sm text-danger">
               No pudimos cargar los colaboradores.
             </p>
 
@@ -205,7 +226,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
               <button
                 type="button"
                 className={primaryButton}
-                disabled={creating}
+                disabled={creating || blocked}
                 onClick={() => void handleCreate()}
               >
                 {creating ? 'Creando enlace...' : 'Crear enlace de invitación'}
@@ -223,7 +244,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
                       readOnly
                       value={link}
                       onFocus={(event) => event.currentTarget.select()}
-                      className="min-w-0 flex-1 rounded-lg border border-white/15 bg-canvas px-3 py-2 text-xs text-text-primary"
+                      className="min-w-0 flex-1 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-text-primary"
                     />
 
                     <button
@@ -246,14 +267,19 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
             {error && (
               <p
                 role="alert"
-                className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300"
+                className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
               >
                 {error}
               </p>
             )}
 
+            <SaveReviewNotice review={review} onCheck={() => void check()}>
+              Ya actualizamos las listas: revisalas antes de repetirlo. Si aparece una invitación
+              que no esperabas, su enlace no se puede recuperar; cancelala y creá otra.
+            </SaveReviewNotice>
+
             <div>
-              <h4 className="mb-2 text-sm font-semibold">Invitaciones pendientes</h4>
+              <h2 className="mb-2 text-sm font-semibold">Invitaciones pendientes</h2>
 
               {data.invitations.length === 0 ? (
                 <p className="text-sm text-text-secondary">No hay invitaciones pendientes.</p>
@@ -262,7 +288,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
                   {data.invitations.map((invitation) => (
                     <li
                       key={invitation.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3"
                     >
                       <span className="text-sm text-text-secondary">
                         Creada el {formatRunDate(invitation.createdAt)} · vence el{' '}
@@ -272,7 +298,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
                       <button
                         type="button"
                         className={secondaryButton}
-                        disabled={busyId !== null}
+                        disabled={busyId !== null || blocked}
                         onClick={() => void handleRevoke(invitation.id)}
                       >
                         Cancelar invitación
@@ -284,7 +310,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
             </div>
 
             <div>
-              <h4 className="mb-2 text-sm font-semibold">Colaboradores de esta partida</h4>
+              <h2 className="mb-2 text-sm font-semibold">Colaboradores de esta partida</h2>
 
               {data.collaborators.length === 0 ? (
                 <p className="text-sm text-text-secondary">Todavía no hay colaboradores.</p>
@@ -293,7 +319,7 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
                   {data.collaborators.map((collaborator) => (
                     <li
                       key={collaborator.userId}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3"
                     >
                       <span className="min-w-0 text-sm">
                         <strong className="break-words">{collaborator.displayName}</strong>
@@ -306,8 +332,8 @@ export function CollaboratorsPanel({ runId }: CollaboratorsPanelProps) {
                       <button
                         type="button"
                         aria-label={`Quitar a ${collaborator.displayName}`}
-                        className="inline-flex min-h-10 items-center justify-center rounded-xl border border-red-400/20 px-3 text-sm font-semibold text-red-300 transition-colors hover:bg-red-400/10 disabled:opacity-50"
-                        disabled={busyId !== null}
+                        className="inline-flex min-h-10 items-center justify-center rounded-xl border border-danger/30 px-3 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
+                        disabled={busyId !== null || blocked}
                         onClick={() =>
                           void handleRemove(collaborator.userId, collaborator.displayName)
                         }

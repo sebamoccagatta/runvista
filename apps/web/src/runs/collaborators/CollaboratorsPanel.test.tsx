@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RunApiError } from '../api/runs.api';
 import {
-  CollaboratorApiError,
   createInvitation,
   listCollaborators,
   removeCollaborator,
@@ -64,12 +63,19 @@ afterEach(() => {
 });
 
 describe('CollaboratorsPanel', () => {
-  it('says what a collaborator can and cannot do', async () => {
+  it('reads the lists again when the result of an invitation is unknown', async () => {
+    vi.mocked(createInvitation).mockRejectedValue(
+      new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
+    );
+    vi.mocked(listCollaborators).mockResolvedValueOnce(empty).mockResolvedValueOnce(withPeople);
+
     render(<CollaboratorsPanel runId={runId} />);
 
-    await screen.findByRole('button', { name: 'Crear enlace de invitación' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Crear enlace de invitación' }));
 
-    expect(screen.getByText(/la configuración y los overlays siguen siendo tuyos/)).toBeTruthy();
+    expect(await screen.findByText(/su enlace no se puede recuperar/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancelar invitación' })).toBeTruthy();
+    expect(createInvitation).toHaveBeenCalledTimes(1);
   });
 
   it('lists collaborators and pending invitations', async () => {
@@ -197,7 +203,7 @@ describe('CollaboratorsPanel', () => {
     ['RUN_FULL', 'Esta partida ya tiene el máximo de colaboradores.'],
     ['TOO_MANY_INVITATIONS', 'Ya hay demasiadas invitaciones pendientes'],
   ])('explains the %s limit', async (code, message) => {
-    vi.mocked(createInvitation).mockRejectedValue(new CollaboratorApiError('Conflict', 409, code));
+    vi.mocked(createInvitation).mockRejectedValue(new RunApiError('Conflict', 409, code));
 
     render(<CollaboratorsPanel runId={runId} />);
 

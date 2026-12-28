@@ -1,7 +1,6 @@
-import { apiUrl } from '../../config/api-url';
 import { isBadgeImageUrl } from '@runvista/pokemon/badges';
 
-import { RunApiError } from '../api/runs.api';
+import { requestRead, requestWrite } from '../api/transport';
 
 export interface RunBadge {
   key: string;
@@ -102,19 +101,18 @@ function isState(value: unknown): value is RunBadgesState {
   );
 }
 
-export async function getRunBadges(runId: string, signal?: AbortSignal): Promise<RunBadgesState> {
-  const response = await fetch(apiUrl(`/api/runs/${encodeURIComponent(runId)}/badges`), {
-    method: 'GET',
-    credentials: 'include',
-    cache: 'no-store',
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
+function isSavedBadge(value: unknown): value is { obtainedAt: string | null } {
+  if (typeof value !== 'object' || value === null || !('obtainedAt' in value)) {
+    return false;
   }
 
-  const payload: unknown = await response.json();
+  return value.obtainedAt === null || typeof value.obtainedAt === 'string';
+}
+
+const badgesPath = (runId: string) => `/api/runs/${encodeURIComponent(runId)}/badges`;
+
+export async function getRunBadges(runId: string, signal?: AbortSignal): Promise<RunBadgesState> {
+  const payload = await requestRead(badgesPath(runId), signal);
 
   if (!isState(payload)) {
     throw new Error('Invalid badges response');
@@ -123,32 +121,14 @@ export async function getRunBadges(runId: string, signal?: AbortSignal): Promise
   return payload;
 }
 
-export async function setRunBadge(
+export function setRunBadge(
   runId: string,
   key: string,
   obtained: boolean,
 ): Promise<{ obtainedAt: string | null }> {
-  const response = await fetch(
-    apiUrl(`/api/runs/${encodeURIComponent(runId)}/badges/${encodeURIComponent(key)}`),
-    {
-      method: 'PUT',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ obtained }),
-    },
+  return requestWrite(
+    `${badgesPath(runId)}/${encodeURIComponent(key)}`,
+    { method: 'PUT', body: { obtained } },
+    isSavedBadge,
   );
-
-  if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
-  }
-
-  const payload = (await response.json()) as { obtainedAt?: unknown };
-  const raw = payload.obtainedAt ?? null;
-
-  if (raw !== null && typeof raw !== 'string') {
-    throw new Error('Invalid badge response');
-  }
-
-  return { obtainedAt: typeof raw === 'string' ? raw : null };
 }

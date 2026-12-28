@@ -1,4 +1,4 @@
-import { buttonStyles } from '@runvista/ui';
+import { ActionMenu, buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 
 import { apiUrl } from '../config/api-url';
@@ -21,7 +21,12 @@ const buttonBase =
   'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
   'focus-visible:outline-accent';
 
-export function AuthControls() {
+interface AuthControlsProps {
+  /** En móvil reemplaza identidad y «Salir» por un menú de cuenta que además lleva a Inicio. */
+  onHome?: () => void;
+}
+
+export function AuthControls({ onHome }: AuthControlsProps = {}) {
   const [auth, setAuth] = useState<AuthState>({
     status: 'loading',
   });
@@ -147,23 +152,46 @@ export function AuthControls() {
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <div className="site-auth-identity flex min-w-0 flex-col text-right">
-        <span className="max-w-32 truncate text-xs font-semibold text-text-primary">
-          {auth.user.displayName}
-        </span>
+    <>
+      {onHome && (
+        <div className="md:hidden">
+          <ActionMenu
+            label={`Cuenta de ${auth.user.displayName}`}
+            triggerClassName="size-11! rounded-full! border border-border bg-surface-raised text-sm font-bold"
+            trigger={
+              <span aria-hidden="true">{auth.user.displayName.trim().charAt(0).toUpperCase()}</span>
+            }
+            header={
+              <>
+                <p className="truncate text-sm font-semibold">{auth.user.displayName}</p>
+                <p className="text-xs text-text-secondary">Sesión iniciada</p>
+              </>
+            }
+            items={[
+              { label: 'Inicio', icon: 'home', onSelect: onHome },
+              { label: 'Salir', icon: 'arrow-right', onSelect: () => void handleLogout() },
+            ]}
+          />
+        </div>
+      )}
+      <div className={`min-w-0 items-center gap-3 ${onHome ? 'hidden md:flex' : 'flex'}`}>
+        <div className="site-auth-identity flex min-w-0 flex-col text-right">
+          <span className="max-w-32 truncate text-xs font-semibold text-text-primary">
+            {auth.user.displayName}
+          </span>
 
-        <span className="hidden text-[10px] text-text-secondary sm:block">Sesión iniciada</span>
+          <span className="hidden text-[10px] text-text-secondary sm:block">Sesión iniciada</span>
+        </div>
+
+        <button
+          type="button"
+          disabled={loggingOut}
+          onClick={() => void handleLogout()}
+          className={`${buttonBase} border border-border text-text-secondary hover:bg-white/5 disabled:cursor-wait disabled:opacity-50`}
+        >
+          {loggingOut ? 'Cerrando...' : 'Salir'}
+        </button>
       </div>
-
-      <button
-        type="button"
-        disabled={loggingOut}
-        onClick={() => void handleLogout()}
-        className={`${buttonBase} border border-border text-text-secondary hover:bg-white/5 disabled:cursor-wait disabled:opacity-50`}
-      >
-        {loggingOut ? 'Cerrando...' : 'Salir'}
-      </button>
-    </div>
+    </>
   );
 }

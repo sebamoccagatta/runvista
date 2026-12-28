@@ -495,7 +495,7 @@ B7.1 crea el contenedor, las rutas y el menú, y ubica ahí las pantallas actual
 | `/obs/:token`, `/invite/:token` | Sin cambios de URL               | —                                                         | —           |
 
 - El contenedor de la partida carga el run y abre **una** conexión en vivo. Si cada pantalla abriera la suya, se gastaría el tope de 10 por usuario **[C]**.
-- Los enlaces guardados a `/app/runs/:id` siguen sirviendo; las anclas viejas llevan al Resumen.
+- Los enlaces guardados a `/app/runs/:id` siguen sirviendo; las anclas viejas llevan a la sección equivalente (`#equipo-partida` y `#registrar-pokemon` a Pokémon, `#progreso-partida` a Progreso) y las demás quedan en el Resumen.
 - Reordenar usa eventos de puntero, como ya hace el lienzo. No hace falta una dependencia.
 - La web se entrega en un único bundle que también descarga OBS (582 kB en la [auditoría](../product/current-state-audit.md)). El catálogo de ubicaciones lo agrandaría: se carga por ruta con `React.lazy`, y `/obs/:token` queda separada.
 - La validación de Pokémon rechaza la lista entera ante una clave desconocida (R-2) **[C]**. Las claves nuevas (`locationKey`, `obtainMethod`) deben tolerarse desde el principio. Conviene corregir R-2 en el mismo cambio porque se toca ese validador.

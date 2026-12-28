@@ -25,7 +25,7 @@ describe('App routing', () => {
 
     expect(html).toContain('Mis partidas');
     expect(html).toContain('Cargando partidas');
-    expect(html).toContain('Tu biblioteca de aventuras.');
+    expect(html).toContain('Cada aventura tiene su propio camino.');
   });
 
   it('renders the 404 page for unknown routes', () => {

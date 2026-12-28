@@ -1,5 +1,5 @@
 import { BrandMark, Icon } from '@runvista/ui';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
 import wodenIsotype from '../assets/woden/woden-isotipo-blanco.svg';
 import { AuthControls } from '../components/AuthControls';
@@ -21,34 +21,28 @@ function Navigation({ creator = false }: { creator?: boolean }) {
 
 export function SiteLayout() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // La biblioteca. La partida abierta usa su propio contenedor (StudioShell).
   const creator = pathname.startsWith('/app');
 
   return (
     <div
-      className={`runvista-shell ${creator ? 'creator-shell' : pathname === '/' ? 'public-shell' : 'utility-shell'}`}
+      className={`runvista-shell ${creator ? 'creator-shell library-shell' : pathname === '/' ? 'public-shell' : 'utility-shell'}`}
     >
       <a href="#main-content" className="site-skip-link">
         Saltar al contenido
       </a>
       <header className="site-header">
         <div className="site-header-inner">
-          <div className="flex items-center gap-6">
-            <NavLink to="/" className="site-wordmark" aria-label="Runvista — Inicio">
-              <BrandMark /> Runvista
-            </NavLink>
-            {creator && <span className="creator-context">Estudio del creador</span>}
-          </div>
+          <NavLink to="/" className="site-wordmark" aria-label="Runvista — Inicio">
+            <BrandMark /> Runvista
+          </NavLink>
           <div className="site-header-end">
-            {!creator && <Navigation />}
-            <AuthControls />
+            <Navigation creator={creator} />
+            <AuthControls onHome={creator ? () => navigate('/') : undefined} />
           </div>
         </div>
       </header>
-      {creator && (
-        <aside className="creator-rail">
-          <Navigation creator />
-        </aside>
-      )}
       <div id="main-content" tabIndex={-1} className={creator ? 'creator-content' : ''}>
         <Outlet />
       </div>

@@ -29,6 +29,10 @@ import { OverlayCanvas } from '../runs/overlays/OverlayCanvas';
 
 import { OverlayStyleControls, type StyleGroup } from '../runs/overlays/OverlayStyleControls';
 
+import { isWriteOutcomeUnknown } from '../runs/api/runs.api';
+import { SaveReviewNotice } from '../runs/components/SaveReviewNotice';
+import { useSaveReview } from '../runs/components/use-save-review';
+
 import { inputStyles, primaryButton, secondaryButton } from '../runs/types';
 
 import { OverlayAccessActions } from '../runs/overlays/OverlayAccessActions';
@@ -56,10 +60,29 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const busy = saving || deleting;
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Un diseño con cambios no se toca; sin cambios, se muestra lo que quedó guardado.
+  const { review, check, clear, track, blocked } = useSaveReview('overlays', async () => {
+    if (runId) {
+      const saved = await listRunOverlays(runId);
+      const current = currentId ? saved.find((item) => item.id === currentId) : saved[0];
+
+      setOverlays(saved);
+
+      if (current && !dirty) {
+        setCurrentId(current.id);
+        setName(current.name);
+        setLayout(current.layout);
+      }
+    }
+
+    return true;
+  });
+
+  const busy = saving || deleting || blocked;
 
   useEffect(() => {
     if (!runId) {
@@ -239,14 +262,17 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
     setSaving(true);
     setError(null);
     setMessage(null);
+    clear();
 
     try {
-      const saved = currentId
-        ? await updateRunOverlay(runId, currentId, {
-            name: name.trim(),
-            layout,
-          })
-        : await createRunOverlay(runId, name.trim(), layout);
+      const saved = await track(
+        currentId
+          ? updateRunOverlay(runId, currentId, {
+              name: name.trim(),
+              layout,
+            })
+          : createRunOverlay(runId, name.trim(), layout),
+      );
 
       setOverlays((previous) => {
         const exists = previous.some((item) => item.id === saved.id);
@@ -262,7 +288,11 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
       setDirty(false);
       setMessage('Diseño guardado correctamente.');
     } catch (cause) {
-      setError(getOverlayErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getOverlayErrorMessage(cause));
+      }
     } finally {
       setSaving(false);
     }
@@ -289,9 +319,10 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
     setDeleteError(null);
     setError(null);
     setMessage(null);
+    clear();
 
     try {
-      await deleteRunOverlay(runId, target.id);
+      await track(deleteRunOverlay(runId, target.id));
       const remaining = overlays.filter((item) => item.id !== target.id);
       const next = remaining[0];
       setOverlays(remaining);
@@ -303,7 +334,12 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
       setDeleteTarget(null);
       setMessage('Diseño eliminado correctamente. Su enlace de OBS ya no está disponible.');
     } catch (cause) {
-      setDeleteError(getOverlayErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        setDeleteTarget(null);
+        await check();
+      } else {
+        setDeleteError(getOverlayErrorMessage(cause));
+      }
     } finally {
       setDeleting(false);
     }
@@ -402,6 +438,11 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
               Eliminar diseño
             </button>
           </section>
+
+          <SaveReviewNotice review={review} onCheck={() => void check()}>
+            Ya actualizamos la lista de diseños: revisala antes de repetirlo. Lo que estabas
+            editando sigue en pantalla.
+          </SaveReviewNotice>
 
           {error && (
             <p

@@ -215,38 +215,12 @@ button:disabled {
   min-height: 72px;
   padding: 10px 28px;
 }
-.creator-rail {
-  grid-column: 1;
-  grid-row: 2 / 4;
-  border-right: 1px solid #2d303d;
-  padding: 28px 14px;
-}
-.creator-rail .site-nav {
-  position: sticky;
-  top: 100px;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-.creator-rail .site-nav-link {
-  min-height: 46px;
-}
-.creator-rail .site-nav-link[aria-current='page'] {
-  background: #2b2a39;
-  color: #d0caff;
-}
 .creator-content {
   min-width: 0;
 }
 .creator-shell > .site-footer {
   grid-column: 2;
   padding: 20px 32px;
-}
-.creator-context {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  border-left: 1px solid #3c4050;
-  padding-left: 20px;
 }
 
 /* Landing "Ruta de partida" (v2): paisaje de aventura, overlay integrado en la escena
@@ -1208,17 +1182,6 @@ button:disabled {
   .creator-shell {
     grid-template-columns: 80px minmax(0, 1fr);
   }
-  .creator-rail .site-nav-link {
-    padding: 12px;
-    justify-content: center;
-  }
-  .creator-rail .site-nav-link span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 @media (max-width: 767px) {
   .site-header-inner {
@@ -1254,28 +1217,6 @@ button:disabled {
   }
   .creator-shell .site-header-end {
     width: auto;
-  }
-  .creator-context {
-    display: none;
-  }
-  .creator-rail {
-    padding: 8px 16px;
-    border-right: 0;
-    border-bottom: 1px solid #2d303d;
-  }
-  .creator-rail .site-nav {
-    flex-direction: row;
-  }
-  .creator-rail .site-nav-link {
-    justify-content: flex-start;
-    min-height: 40px;
-  }
-  .creator-rail .site-nav-link span {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
   }
   .creator-shell > .site-footer {
     padding: 20px;
@@ -1410,4 +1351,64 @@ html.runvista-overlay-preview body {
 }
 html.runvista-overlay-preview #root {
   min-height: 0;
+}
+
+/* Biblioteca (/app): sin barra lateral; la navegación vive en la cabecera. */
+.library-shell.creator-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+.library-shell.creator-shell > .site-footer {
+  grid-column: 1;
+}
+.library-shell.creator-shell .site-header-inner {
+  min-height: 64px;
+  padding: 8px 40px;
+}
+@media (max-width: 767px) {
+  .library-shell.creator-shell {
+    display: block;
+  }
+  .library-shell.creator-shell .site-header-inner {
+    min-height: 60px;
+    padding: 7px 20px;
+    flex-wrap: nowrap;
+  }
+  /* La navegación pasa al menú de cuenta; la marca ya lleva a Inicio. */
+  .library-shell.creator-shell .site-nav {
+    display: none;
+  }
+}
+
+/* Estudio: los controles enfocados no quedan debajo de la cabecera ni de la navegación inferior. */
+html:has(.studio-shell) {
+  scroll-padding-block: 5rem;
+}
+
+/* Recorrido de medallas: la línea une los hitos y sigue en la fila de abajo. */
+.badge-route {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  row-gap: 0.5rem;
+}
+.badge-route > li {
+  position: relative;
+  isolation: isolate;
+}
+.badge-route > li::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 2.75rem;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--color-brand) 50%, transparent);
+}
+.badge-route > li:first-child::before {
+  left: 50%;
+}
+.badge-route > li:last-child::before {
+  right: 50%;
+}
+.badge-route > li:only-child::before {
+  display: none;
 }

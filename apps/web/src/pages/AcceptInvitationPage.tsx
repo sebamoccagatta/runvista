@@ -5,14 +5,15 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Card } from '@runvista/ui';
 
 import { apiUrl } from '../config/api-url';
-import { RunApiError } from '../runs/api/runs.api';
+import { getRejectedWriteMessage, isWriteOutcomeUnknown, RunApiError } from '../runs/api/runs.api';
 import {
   acceptInvitation,
-  CollaboratorApiError,
   isInvitationToken,
   previewInvitation,
   type InvitationPreview,
 } from '../runs/collaborators/collaborators.api';
+import { SaveReviewNotice } from '../runs/components/SaveReviewNotice';
+import { useSaveReview } from '../runs/components/use-save-review';
 import { savePendingInvitation } from '../runs/collaborators/pending-invitation';
 import { primaryButton, secondaryButton } from '../runs/types';
 
@@ -21,6 +22,7 @@ type PageState =
   | { status: 'ready'; preview: InvitationPreview }
   | { status: 'guest' }
   | { status: 'invalid' }
+  | { status: 'unconfirmed' }
   | { status: 'error' };
 
 function getAcceptProblem(error: unknown): 'guest' | 'invalid' | string {
@@ -28,7 +30,7 @@ function getAcceptProblem(error: unknown): 'guest' | 'invalid' | string {
     return 'guest';
   }
 
-  if (error instanceof CollaboratorApiError) {
+  if (error instanceof RunApiError) {
     if (error.status === 404) {
       return 'invalid';
     }
@@ -42,7 +44,7 @@ function getAcceptProblem(error: unknown): 'guest' | 'invalid' | string {
     }
   }
 
-  return 'No pudimos aceptar la invitación. Intentá nuevamente.';
+  return getRejectedWriteMessage(error) ?? 'No pudimos aceptar la invitación. Intentá nuevamente.';
 }
 
 export function AcceptInvitationPage() {
@@ -53,6 +55,21 @@ export function AcceptInvitationPage() {
   const [accepting, setAccepting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+
+  const { review, check, clear, blocked } = useSaveReview('invitation', async () => {
+    try {
+      setState({ status: 'ready', preview: await previewInvitation(token) });
+    } catch (error) {
+      if (!(error instanceof RunApiError) || (error.status !== 401 && error.status !== 404)) {
+        return false;
+      }
+
+      // Ya no se puede usar: quizás porque se aceptó, quizás porque venció o la cancelaron.
+      setState({ status: error.status === 401 ? 'guest' : 'unconfirmed' });
+    }
+
+    return true;
+  });
 
   // Un enlace mal escrito se descarta sin consultar a la API: se decide al renderizar,
   // no con un efecto.
@@ -89,18 +106,25 @@ export function AcceptInvitationPage() {
   }, [token, malformed, retryCount]);
 
   async function handleAccept() {
-    if (accepting) {
+    if (accepting || blocked) {
       return;
     }
 
     setAccepting(true);
     setProblem(null);
+    clear();
 
     try {
       const { runId } = await acceptInvitation(token);
 
       navigate(`/app/runs/${encodeURIComponent(runId)}`, { replace: true });
     } catch (error) {
+      if (isWriteOutcomeUnknown(error)) {
+        await check();
+        setAccepting(false);
+        return;
+      }
+
       const result = getAcceptProblem(error);
 
       if (result === 'guest') {
@@ -150,11 +174,20 @@ export function AcceptInvitationPage() {
               </p>
             )}
 
+            {review && (
+              <div className="mt-5 w-full text-left">
+                <SaveReviewNotice review={review} onCheck={() => void check()}>
+                  La invitación sigue disponible. Fijate si la partida aparece entre las tuyas antes
+                  de volver a aceptarla.
+                </SaveReviewNotice>
+              </div>
+            )}
+
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 className={primaryButton}
-                disabled={accepting}
+                disabled={accepting || blocked}
                 onClick={() => void handleAccept()}
               >
                 {accepting ? 'Aceptando...' : 'Aceptar invitación'}
@@ -193,6 +226,21 @@ export function AcceptInvitationPage() {
             <p className="mt-4 max-w-md text-sm leading-6 text-text-secondary">
               Puede haber vencido, haberse usado o haber sido cancelada. Pedile al dueño de la
               partida un enlace nuevo.
+            </p>
+
+            <Link to="/app" className={`${secondaryButton} mt-7`}>
+              Ir a mis partidas
+            </Link>
+          </>
+        )}
+
+        {view.status === 'unconfirmed' && (
+          <>
+            <h1 className="text-2xl font-bold">No pudimos confirmar si te uniste</h1>
+
+            <p className="mt-4 max-w-md text-sm leading-6 text-text-secondary">
+              La invitación ya no está disponible: puede que se haya aceptado. Buscá la partida
+              entre las tuyas antes de pedir un enlace nuevo.
             </p>
 
             <Link to="/app" className={`${secondaryButton} mt-7`}>

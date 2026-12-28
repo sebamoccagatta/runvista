@@ -34,3 +34,13 @@ El equipo se publica solo, al instante, cada vez que cambia lo que se ve en el o
 - Las medallas siguen un modelo distinto y complementario: se leen en vivo, sin snapshot (ver [overlays](../architecture/overlays.md)).
 
 Detalles de la implementación en [overlays](../architecture/overlays.md).
+
+## Actualización: B7.1
+
+El estudio vuelve a ofrecer una acción manual, **Publicar ahora**, junto a la fecha de la última publicación. Reemplaza el descarte de «Mantener un botón de respaldo»: si una publicación automática se abandona, el error solo queda en el registro del servidor y la persona no tenía cómo recuperarse sin volver a editar el equipo.
+
+- La publicación automática sigue siendo el comportamiento principal y no cambia. **No hace falta pulsar el botón después de modificar el equipo.**
+- La acción manual es de recuperación. Usa el mismo `POST /api/runs/:runId/pokemon/publish`, disponible para el dueño y los colaboradores.
+- Publicar guarda un snapshot nuevo y avisa a los overlays conectados. **No confirma que OBS lo haya recibido ni que lo esté mostrando**, y la pantalla lo dice.
+- La API informa solo la versión y la fecha de la última publicación. Con eso, la pantalla distingue tres estados: publicado en tal fecha, nunca publicado y consulta no disponible. No muestra «actualizado» ni «pendiente»: haría falta comparar el equipo con el snapshot, y ese dato no se expone.
+- Mientras hay una publicación en curso no se puede pedir otra. Con `WRITE_OUTCOME_UNKNOWN`, o si la respuesta se pierde o no se entiende, se vuelve a consultar la fecha antes de permitir repetirla, aunque se haya cambiado de sección.

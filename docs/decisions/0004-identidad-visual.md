@@ -18,12 +18,29 @@ La identidad combina una base de grafito con superficies sobrias, albaricoque pa
 
 ## Superficies y composición
 
-La landing demuestra una escena ilustrativa, con el gameplay como centro y el equipo como overlay. El estudio del creador incorpora navegación lateral en escritorio y horizontal en móvil. El dashboard funciona como biblioteca de partidas; la gestión prioriza equipo y progreso por encima de administración. El editor mantiene lienzo, toolbar e inspector con grupos plegables y apariencia avanzada secundaria.
+La landing demuestra una escena ilustrativa, con el gameplay como centro y el equipo como overlay. El estudio del creador incorpora navegación lateral plegable en escritorio e inferior en móvil. El dashboard funciona como biblioteca de partidas; la gestión prioriza equipo y progreso por encima de administración. El editor mantiene lienzo, toolbar e inspector con grupos plegables y apariencia avanzada secundaria.
 
-Rutas existentes: `/` (presentación), `/app` (partidas), `/app/runs/:id` (gestión), `/app/runs/:id/overlays` (editor), `/app/runs/:id/overlays/:overlayId/preview` (preview), `/obs/:token` (salida pública para OBS), `/invite/:token` (invitación) y galería de componentes solo en desarrollo. No hay actualmente una página pública de seguimiento separada del overlay: el rediseño no inventa esa superficie ni sugiere que exista.
+Rutas existentes: `/` (presentación), `/app` (biblioteca), `/app/runs/:id` y sus secciones (estudio, ver [B7.1](#actualización-b71)), `/app/runs/:id/overlays` (editor), `/app/runs/:id/overlays/:overlayId/preview` (preview), `/obs/:token` (salida pública para OBS), `/invite/:token` (invitación) y galería de componentes solo en desarrollo. No hay actualmente una página pública de seguimiento separada del overlay: el rediseño no inventa esa superficie ni sugiere que exista.
 
 ## Arquitectura y límites
 
-Los componentes visuales compartidos permanecen en `packages/ui`, sin solicitudes HTTP ni reglas de negocio. Las páginas y permisos permanecen en `apps/web`. No cambian autenticación, API, persistencia, rutas, modelos o reglas de publicación.
+Los componentes visuales compartidos permanecen en `packages/ui`, sin solicitudes HTTP ni reglas de negocio. Las páginas y permisos permanecen en `apps/web`. No cambian autenticación, API, persistencia, modelos o reglas de publicación.
 
 Las fuentes nuevas se aplican dentro de `.runvista-shell`. Las páginas OBS/preview quedan fuera del shell, mantienen fondo transparente y la pila de sistema anterior; el renderer conserva las fuentes y estilos del layout guardado. Las preferencias de movimiento reducido afectan a la interfaz, sin alterar tiempos o animaciones configurables del overlay. El estilo del módulo Pokémon es contenido específico dentro de una marca extensible.
+
+## Actualización: B7.1
+
+Decisiones visuales aprobadas para la biblioteca y el estudio. La identidad se llama **Ruta de partida**: una línea punteada con hitos une los momentos de una aventura. Aparece en la bienvenida, la navegación, el resumen y las medallas, y no se usa como decoración suelta. La paleta, las tipografías y el isotipo de este documento se conservan.
+
+- **Biblioteca (`/app`):** cabecera superior, sin barra lateral. Las partidas se ven en cuadrícula o lista, y la elección se recuerda en el navegador. «Abrir partida» es una acción de texto en albaricoque.
+- **Estudio (`/app/runs/:id`):** cabecera con la partida y su estado, y barra lateral de 232 px que se contrae a 64 px; la preferencia se recuerda en el navegador. Entre 768 y 1023 px queda contraída.
+- **Móvil (menos de 768 px):** navegación inferior con Resumen, Pokémon y Progreso. **Más** reúne las herramientas y solo la ve el dueño, porque un colaborador no tiene ninguna.
+- **Firma:** «Created by Woden» en el pie de la biblioteca y del estudio.
+- **Diálogos:** cabecera y acciones fijas; se desplaza el cuerpo. No se cierran con un toque afuera ni durante una operación.
+
+### Rutas, anclas y permisos
+
+- Cada sección tiene su URL: `/pokemon`, `/progress`, `/overlays`, `/settings` y `/collaborators`, debajo de `/app/runs/:id`. La pestaña de Pokémon va en `?tab=box` o `?tab=cemetery`.
+- Los enlaces guardados siguen sirviendo. `#equipo-partida` y `#registrar-pokemon` llevan a Pokémon, y `#progreso-partida`, a Progreso. Cualquier otra ancla queda en el Resumen.
+- Las secciones del dueño no se montan para un colaborador, así que tampoco piden sus datos. La autorización real sigue siendo de la API.
+- La publicación manual del equipo se decide en [0002](0002-publicacion-automatica-equipo.md#actualización-b71).

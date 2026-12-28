@@ -1,6 +1,5 @@
-import { useState, type FormEvent } from 'react';
-
-import { Card } from '@runvista/ui';
+import { ModalBody, ModalFooter, ModalHeader } from '@runvista/ui';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import {
   RUN_STATUSES,
@@ -20,24 +19,41 @@ export interface RunFormValues {
 
 interface RunFormProps {
   run?: Run;
+  /** Datos para completar el formulario en lugar de los de la partida. */
+  initialValues?: RunFormValues;
   saving: boolean;
   error: string | null;
+  /** Aviso sobre un guardado anterior sin confirmar. */
+  notice?: ReactNode;
+  /** Impide volver a enviar sin perder lo escrito. */
+  submitBlocked?: boolean;
   onCancel: () => void;
   onSubmit: (values: RunFormValues) => Promise<void>;
 }
 
-export function RunForm({ run, saving, error, onCancel, onSubmit }: RunFormProps) {
+export function RunForm({
+  run,
+  initialValues,
+  saving,
+  error,
+  notice,
+  submitBlocked = false,
+  onCancel,
+  onSubmit,
+}: RunFormProps) {
   const editing = Boolean(run);
 
-  const [title, setTitle] = useState(run?.title ?? '');
-  const [description, setDescription] = useState(run?.description ?? '');
-  const [status, setStatus] = useState<RunStatus>(run?.status ?? 'DRAFT');
+  const [title, setTitle] = useState(initialValues?.title ?? run?.title ?? '');
+  const [description, setDescription] = useState(
+    (initialValues ? initialValues.description : run?.description) ?? '',
+  );
+  const [status, setStatus] = useState<RunStatus>(initialValues?.status ?? run?.status ?? 'DRAFT');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (saving) {
+    if (saving || submitBlocked) {
       return;
     }
 
@@ -64,111 +80,111 @@ export function RunForm({ run, saving, error, onCancel, onSubmit }: RunFormProps
   }
 
   return (
-    <section aria-labelledby="run-form-heading" className="mb-8">
-      <Card className="p-6 sm:p-8">
-        <div className="mb-6">
-          <h2 id="run-form-heading" className="text-2xl font-bold">
-            {editing ? 'Editar partida' : 'Nueva partida'}
-          </h2>
+    <form onSubmit={handleSubmit} className="contents">
+      <ModalHeader>
+        <h2 id="run-form-heading" className="font-display text-2xl font-semibold">
+          {editing ? 'Editar partida' : 'Nueva partida'}
+        </h2>
 
-          <p className="mt-2 text-sm text-text-secondary">
-            {editing
-              ? 'Actualizá los detalles y el estado de tu aventura.'
-              : 'Dale un nombre a tu aventura Pokémon.'}
-          </p>
+        <p className="mt-2 text-sm text-text-secondary">
+          {editing
+            ? 'Actualizá los detalles y el estado de tu aventura.'
+            : 'Dale un nombre a tu aventura Pokémon.'}
+        </p>
+      </ModalHeader>
+
+      <ModalBody className="space-y-5 py-1">
+        <div>
+          <label htmlFor="run-title" className="mb-2 block text-sm font-semibold">
+            Nombre de la partida
+          </label>
+
+          <input
+            id="run-title"
+            type="text"
+            required
+            maxLength={150}
+            value={title}
+            disabled={saving}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              setValidationError(null);
+            }}
+            placeholder="Ej. Pokémon Esmeralda Nuzlocke"
+            className={inputStyles}
+          />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label htmlFor="run-description" className="mb-2 block text-sm font-semibold">
+            Descripción
+            <span className="ml-2 font-normal text-text-secondary">Opcional</span>
+          </label>
+
+          <textarea
+            id="run-description"
+            rows={4}
+            maxLength={2000}
+            value={description}
+            disabled={saving}
+            onChange={(event) => {
+              setDescription(event.target.value);
+              setValidationError(null);
+            }}
+            placeholder="Contá de qué trata tu desafío..."
+            className={`${inputStyles} resize-y`}
+          />
+
+          <p className="mt-2 text-right text-xs text-text-secondary">{description.length}/2000</p>
+        </div>
+
+        {editing && (
           <div>
-            <label htmlFor="run-title" className="mb-2 block text-sm font-semibold">
-              Nombre de la partida
+            <label htmlFor="run-status" className="mb-2 block text-sm font-semibold">
+              Estado de la partida
             </label>
 
-            <input
-              id="run-title"
-              type="text"
-              required
-              maxLength={150}
-              value={title}
+            <select
+              id="run-status"
+              value={status}
               disabled={saving}
-              onChange={(event) => {
-                setTitle(event.target.value);
-                setValidationError(null);
-              }}
-              placeholder="Ej. Pokémon Esmeralda Nuzlocke"
+              onChange={(event) => setStatus(event.target.value as RunStatus)}
               className={inputStyles}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="run-description" className="mb-2 block text-sm font-semibold">
-              Descripción
-              <span className="ml-2 font-normal text-text-secondary">Opcional</span>
-            </label>
-
-            <textarea
-              id="run-description"
-              rows={4}
-              maxLength={2000}
-              value={description}
-              disabled={saving}
-              onChange={(event) => {
-                setDescription(event.target.value);
-                setValidationError(null);
-              }}
-              placeholder="Contá de qué trata tu desafío..."
-              className={`${inputStyles} resize-y`}
-            />
-
-            <p className="mt-2 text-right text-xs text-text-secondary">{description.length}/2000</p>
-          </div>
-
-          {editing && (
-            <div>
-              <label htmlFor="run-status" className="mb-2 block text-sm font-semibold">
-                Estado de la partida
-              </label>
-
-              <select
-                id="run-status"
-                value={status}
-                disabled={saving}
-                onChange={(event) => setStatus(event.target.value as RunStatus)}
-                className={inputStyles}
-              >
-                {RUN_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {RUN_STATUS_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-
-              <p className="mt-2 text-xs text-text-secondary">
-                El estado te ayuda a organizar tus desafíos.
-              </p>
-            </div>
-          )}
-
-          {(validationError || error) && (
-            <p
-              role="alert"
-              className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300"
             >
-              {validationError || error}
+              {RUN_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {RUN_STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+
+            <p className="mt-2 text-xs text-text-secondary">
+              El estado te ayuda a organizar tus desafíos.
             </p>
-          )}
-
-          <div className="flex flex-wrap justify-end gap-3">
-            <button type="button" className={secondaryButton} disabled={saving} onClick={onCancel}>
-              Cancelar
-            </button>
-
-            <button type="submit" className={primaryButton} disabled={saving}>
-              {saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Crear partida'}
-            </button>
           </div>
-        </form>
-      </Card>
-    </section>
+        )}
+
+        {(validationError || error) && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300"
+          >
+            {validationError || error}
+          </p>
+        )}
+
+        {notice}
+      </ModalBody>
+
+      <ModalFooter>
+        <button type="button" className={secondaryButton} disabled={saving} onClick={onCancel}>
+          Cancelar
+        </button>
+
+        <button type="submit" className={primaryButton} disabled={saving || submitBlocked}>
+          {saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Crear partida'}
+        </button>
+      </ModalFooter>
+    </form>
   );
 }

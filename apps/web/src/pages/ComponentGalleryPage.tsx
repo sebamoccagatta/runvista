@@ -1,9 +1,14 @@
 import { apiUrl } from '../config/api-url';
 import { useEffect, useState } from 'react';
 import {
+  ActionMenu,
   Badge,
   Button,
   Card,
+  ModalBody,
+  ModalDialog,
+  ModalFooter,
+  ModalHeader,
   StatusIndicator,
   PokemonTypeBadge,
   POKEMON_TYPES,
@@ -27,6 +32,7 @@ function App() {
   });
 
   const [counter, setCounter] = useState(0);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -175,6 +181,41 @@ function App() {
 
               <StatusIndicator status="offline" label="Service disconnected" />
             </div>
+          </Card>
+
+          <Card>
+            <h2 className="text-2xl font-bold">Modal dialog</h2>
+
+            <p className="mt-2 text-sm leading-relaxed text-text-secondary">
+              Keeps the focus inside, closes with Escape and returns the focus when closed.
+            </p>
+
+            <Button className="mt-6" onClick={() => setDialogOpen(true)}>
+              Open dialog
+            </Button>
+
+            <ActionMenu
+              label="Example actions"
+              trigger="⋯"
+              items={[
+                { label: 'Edit', onSelect: () => setCounter((value) => value + 1) },
+                { label: 'Delete', tone: 'danger', onSelect: () => setCounter(0) },
+              ]}
+            />
+
+            {dialogOpen && (
+              <ModalDialog titleId="gallery-dialog-title" onClose={() => setDialogOpen(false)}>
+                <ModalHeader>
+                  <h2 id="gallery-dialog-title" className="text-2xl font-bold">
+                    Example dialog
+                  </h2>
+                </ModalHeader>
+                <ModalBody>Only the body scrolls.</ModalBody>
+                <ModalFooter>
+                  <Button onClick={() => setDialogOpen(false)}>Close</Button>
+                </ModalFooter>
+              </ModalDialog>
+            )}
           </Card>
         </div>
 

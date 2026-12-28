@@ -146,7 +146,7 @@ La identidad visual concreta y las decisiones de diseño se trabajan **al comenz
 - A 1366 × 768, 1920 × 1080 y en móvil no hay controles inaccesibles ni desplazamiento horizontal de la página. El editor de overlays conserva su comportamiento actual en pantallas chicas hasta B8.
 - La navegación y los diálogos se usan con teclado, con foco visible, y respetan la preferencia de movimiento reducido.
 - La estructura puede quedar preparada para funciones futuras, pero ninguna pantalla muestra datos o estadísticas ficticios, controles de funciones que no existen ni secciones vacías anticipadas.
-- Con `WRITE_OUTCOME_UNKNOWN` no se invita a repetir la acción: primero se vuelve a consultar el estado y recién entonces se permite repetirla. Con `WRITES_PAUSED` se explica que no se guardó nada.
+- Con `WRITE_OUTCOME_UNKNOWN` no se invita a repetir la acción: primero se vuelve a consultar el estado y recién entonces se permite repetirla. La web trata igual una escritura cuya respuesta se pierde, no se entiende o viene de un `5xx` que no garantiza nada. Con `WRITES_PAUSED` se explica que no se guardó nada.
 - Se conserva la firma Created by Woden.
 
 ### B7.2: experiencia de Pokémon

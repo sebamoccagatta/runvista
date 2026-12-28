@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,19 +31,22 @@ function renderCard(overrides: Partial<Run> = {}) {
   );
 }
 
-describe('RunCard by role', () => {
-  it('gives the owner the edit and delete actions', () => {
-    renderCard({ role: 'OWNER' });
+const actions = () => screen.queryByRole('button', { name: 'Acciones de Pokémon Y' });
 
-    expect(screen.getByRole('button', { name: 'Editar Pokémon Y' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Eliminar Pokémon Y' })).toBeDefined();
+describe('RunCard by role', () => {
+  it('gives the owner the edit and delete actions inside the menu', () => {
+    renderCard({ role: 'OWNER' });
+    fireEvent.click(actions()!);
+
+    expect(screen.getByRole('menuitem', { name: 'Editar' })).toBeDefined();
+    expect(screen.getByRole('menuitem', { name: 'Eliminar' })).toBeDefined();
     expect(screen.queryByText('Colaborás')).toBeNull();
   });
 
   it('treats a run without a role as the owner’s, as the API always did before', () => {
     renderCard();
 
-    expect(screen.getByRole('button', { name: 'Editar Pokémon Y' })).toBeDefined();
+    expect(actions()).not.toBeNull();
     expect(screen.queryByText('Colaborás')).toBeNull();
   });
 
@@ -51,13 +54,32 @@ describe('RunCard by role', () => {
     renderCard({ role: 'COLLABORATOR' });
 
     expect(screen.getByText('Colaborás')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Editar Pokémon Y' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Eliminar Pokémon Y' })).toBeNull();
+    expect(actions()).toBeNull();
   });
 
   it('still lets a collaborator open the run', () => {
     renderCard({ role: 'COLLABORATOR' });
 
     expect(screen.getByRole('link', { name: 'Abrir Pokémon Y' })).toBeDefined();
+  });
+
+  it('closes the menu with Escape or an outside press and returns the focus', () => {
+    renderCard({ role: 'OWNER' });
+    const trigger = actions()!;
+
+    fireEvent.click(trigger);
+    const edit = screen.getByRole('menuitem', { name: 'Editar' });
+    expect(document.activeElement).toBe(edit);
+
+    fireEvent.keyDown(edit, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Eliminar' }));
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

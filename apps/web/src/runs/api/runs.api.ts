@@ -1,4 +1,3 @@
-import { apiUrl } from '../../config/api-url';
 import {
   RUN_STATUSES,
   type CreateRunInput,
@@ -6,34 +5,9 @@ import {
   type RunStatus,
   type UpdateRunInput,
 } from '../types';
+import { RunApiError, requestRead, requestWrite, requestWriteWithoutBody } from './transport';
 
-export class RunApiError extends Error {
-  readonly status: number;
-  /** Código de error de la API (por ejemplo `QUOTA_EXCEEDED`), si la respuesta lo trae. */
-  readonly code: string | null | undefined;
-
-  constructor(message: string, status: number, code?: string | null) {
-    super(message);
-    this.name = 'RunApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-/** Lee el código de error de una respuesta fallida. Nunca lanza: sin cuerpo, devuelve undefined. */
-export async function readErrorCode(response: Response): Promise<string | undefined> {
-  try {
-    const body: unknown = await response.json();
-
-    if (typeof body === 'object' && body !== null && 'error' in body) {
-      return typeof body.error === 'string' ? body.error : undefined;
-    }
-  } catch {
-    // Sin cuerpo JSON, el estado HTTP alcanza.
-  }
-
-  return undefined;
-}
+export { RunApiError, isWriteOutcomeUnknown, readErrorCode } from './transport';
 
 export const RATE_LIMITED_MESSAGE =
   'Hiciste demasiadas solicitudes seguidas. Esperá un momento e intentá nuevamente.';
@@ -61,33 +35,10 @@ export function isRun(value: unknown): value is Run {
   );
 }
 
-async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-  });
-
-  if (!response.ok) {
-    throw new RunApiError(
-      `La API respondió con HTTP ${response.status}`,
-      response.status,
-      await readErrorCode(response),
-    );
-  }
-
-  if (response.status === 204) {
-    return undefined;
-  }
-
-  return response.json();
-}
+const runPath = (id: string) => `/api/runs/${encodeURIComponent(id)}`;
 
 export async function listRuns(signal?: AbortSignal): Promise<Run[]> {
-  const data = await request('/api/runs', {
-    method: 'GET',
-    signal,
-  });
+  const data = await requestRead('/api/runs', signal);
 
   if (!Array.isArray(data) || !data.every(isRun)) {
     throw new Error('Invalid runs response');
@@ -97,10 +48,7 @@ export async function listRuns(signal?: AbortSignal): Promise<Run[]> {
 }
 
 export async function getRun(id: string, signal?: AbortSignal): Promise<Run> {
-  const data = await request(`/api/runs/${encodeURIComponent(id)}`, {
-    method: 'GET',
-    signal,
-  });
+  const data = await requestRead(runPath(id), signal);
 
   if (!isRun(data)) {
     throw new Error('Invalid run response');
@@ -109,42 +57,31 @@ export async function getRun(id: string, signal?: AbortSignal): Promise<Run> {
   return data;
 }
 
-export async function createRun(input: CreateRunInput): Promise<Run> {
-  const data = await request('/api/runs', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  });
-
-  if (!isRun(data)) {
-    throw new Error('Invalid create run response');
-  }
-
-  return data;
+export function createRun(input: CreateRunInput): Promise<Run> {
+  return requestWrite('/api/runs', { method: 'POST', body: input }, isRun);
 }
 
-export async function updateRun(id: string, input: UpdateRunInput): Promise<Run> {
-  const data = await request(`/api/runs/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  });
-
-  if (!isRun(data)) {
-    throw new Error('Invalid update run response');
-  }
-
-  return data;
+export function updateRun(id: string, input: UpdateRunInput): Promise<Run> {
+  return requestWrite(runPath(id), { method: 'PATCH', body: input }, isRun);
 }
 
-export async function deleteRun(id: string): Promise<void> {
-  await request(`/api/runs/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+export function deleteRun(id: string): Promise<void> {
+  return requestWriteWithoutBody(runPath(id), { method: 'DELETE' });
+}
+
+/** Mensaje de los rechazos que garantizan que no se guardó nada; `null` para cualquier otro error. */
+export function getRejectedWriteMessage(error: unknown): string | null {
+  if (error instanceof RunApiError) {
+    if (error.code === 'DATABASE_BUSY') {
+      return 'La base de datos está ocupada y no se guardó nada. Esperá un momento e intentá nuevamente.';
+    }
+
+    if (error.code === 'WRITES_PAUSED') {
+      return 'Los cambios están pausados temporalmente y no se guardó nada. Intentá más tarde.';
+    }
+  }
+
+  return null;
 }
 
 export function getRunErrorMessage(
@@ -152,6 +89,16 @@ export function getRunErrorMessage(
   action: 'load' | 'create' | 'update' | 'delete',
 ): string {
   if (error instanceof RunApiError) {
+    if (error.code === 'WRITE_OUTCOME_UNKNOWN') {
+      return 'No pudimos confirmar si el cambio se guardó. Revisá tu biblioteca antes de volver a intentarlo.';
+    }
+
+    const rejected = getRejectedWriteMessage(error);
+
+    if (rejected) {
+      return rejected;
+    }
+
     if (error.status === 401) {
       return 'Tu sesión expiró. Iniciá sesión nuevamente.';
     }

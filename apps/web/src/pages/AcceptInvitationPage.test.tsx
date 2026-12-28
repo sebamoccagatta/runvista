@@ -7,11 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RunApiError } from '../runs/api/runs.api';
-import {
-  acceptInvitation,
-  CollaboratorApiError,
-  previewInvitation,
-} from '../runs/collaborators/collaborators.api';
+import { acceptInvitation, previewInvitation } from '../runs/collaborators/collaborators.api';
 import { takePendingInvitation } from '../runs/collaborators/pending-invitation';
 import { AcceptInvitationPage } from './AcceptInvitationPage';
 
@@ -83,7 +79,7 @@ describe('AcceptInvitationPage', () => {
 
   it('explains that an unknown, expired, used or cancelled link does not work', async () => {
     vi.mocked(previewInvitation).mockRejectedValue(
-      new CollaboratorApiError('Not found', 404, 'INVITATION_INVALID'),
+      new RunApiError('Not found', 404, 'INVITATION_INVALID'),
     );
 
     renderPage();
@@ -120,7 +116,7 @@ describe('AcceptInvitationPage', () => {
 
   it('tells someone who already takes part that they do not need the invitation', async () => {
     vi.mocked(acceptInvitation).mockRejectedValue(
-      new CollaboratorApiError('Conflict', 409, 'ALREADY_MEMBER'),
+      new RunApiError('Conflict', 409, 'ALREADY_MEMBER'),
     );
 
     renderPage();
@@ -135,9 +131,7 @@ describe('AcceptInvitationPage', () => {
   });
 
   it('tells the person when the run is full', async () => {
-    vi.mocked(acceptInvitation).mockRejectedValue(
-      new CollaboratorApiError('Conflict', 409, 'RUN_FULL'),
-    );
+    vi.mocked(acceptInvitation).mockRejectedValue(new RunApiError('Conflict', 409, 'RUN_FULL'));
 
     renderPage();
 
@@ -148,7 +142,7 @@ describe('AcceptInvitationPage', () => {
 
   it('shows the invitation as invalid if it was spent between opening and accepting', async () => {
     vi.mocked(acceptInvitation).mockRejectedValue(
-      new CollaboratorApiError('Not found', 404, 'INVITATION_INVALID'),
+      new RunApiError('Not found', 404, 'INVITATION_INVALID'),
     );
 
     renderPage();
@@ -188,5 +182,39 @@ describe('AcceptInvitationPage', () => {
     await waitFor(() => expect(acceptInvitation).toHaveBeenCalledTimes(1));
 
     resolve({ runId });
+  });
+
+  const lostAnswer = () =>
+    vi
+      .mocked(acceptInvitation)
+      .mockRejectedValue(new RunApiError('Unknown', 0, 'WRITE_OUTCOME_UNKNOWN'));
+
+  it('does not claim a failure when the answer is lost and the invitation was spent', async () => {
+    lostAnswer();
+    renderPage();
+    await screen.findByText('Te invitaron a colaborar');
+    vi.mocked(previewInvitation).mockRejectedValue(new RunApiError('Not found', 404));
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar invitación' }));
+
+    expect(await screen.findByText('No pudimos confirmar si te uniste')).toBeTruthy();
+    expect(screen.queryByText(/No pudimos aceptar/)).toBeNull();
+    expect(acceptInvitation).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot be accepted again until the invitation is checked', async () => {
+    lostAnswer();
+    renderPage();
+    await screen.findByText('Te invitaron a colaborar');
+    vi.mocked(previewInvitation).mockRejectedValueOnce(new Error('network'));
+
+    const accept = screen.getByRole('button', { name: 'Aceptar invitación' });
+
+    fireEvent.click(accept);
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a consultar' }));
+    expect(accept).toHaveProperty('disabled', true);
+
+    expect(await screen.findByText(/La invitación sigue disponible/)).toBeTruthy();
+    expect(accept).toHaveProperty('disabled', false);
+    expect(acceptInvitation).toHaveBeenCalledTimes(1);
   });
 });

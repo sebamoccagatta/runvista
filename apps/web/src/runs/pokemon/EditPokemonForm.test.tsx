@@ -292,8 +292,8 @@ describe('EditPokemonForm', () => {
     });
   });
 
-  it('hides its own heading when embedded', () => {
-    render(<EditPokemonForm pokemon={pokemon} onUpdated={vi.fn()} onCancel={vi.fn()} embedded />);
+  it('leaves the heading to its dialog', () => {
+    render(<EditPokemonForm pokemon={pokemon} onUpdated={vi.fn()} onCancel={vi.fn()} />);
 
     expect(
       screen.queryByRole('heading', {
@@ -310,16 +310,6 @@ describe('EditPokemonForm', () => {
     expect(
       screen.getByRole('button', {
         name: 'Guardar cambios',
-      }),
-    ).toBeDefined();
-  });
-
-  it('keeps its heading when used independently', () => {
-    renderForm();
-
-    expect(
-      screen.getByRole('heading', {
-        name: 'Editar Pokémon',
       }),
     ).toBeDefined();
   });

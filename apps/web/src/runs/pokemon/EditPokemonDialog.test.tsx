@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -23,10 +24,13 @@ const pokemon: RunPokemon = {
 };
 
 vi.mock('./EditPokemonForm', () => ({
-  EditPokemonForm: ({ onCancel }: { onCancel: () => void }) => (
-    <button type="button" onClick={onCancel}>
-      Cancelar edición
-    </button>
+  EditPokemonForm: ({ onCancel, summary }: { onCancel: () => void; summary: ReactNode }) => (
+    <>
+      {summary}
+      <button type="button" onClick={onCancel}>
+        Cancelar edición
+      </button>
+    </>
   ),
 }));
 
