@@ -10,6 +10,8 @@ import { listRunPokemon, type RunPokemon } from './pokemon.api';
 
 import { RunPokemonPanel } from './RunPokemonPanel';
 
+vi.mock('./TeamPublicationStatus', () => ({ TeamPublicationStatus: () => null }));
+
 vi.mock('./pokemon.api', () => ({
   listRunPokemon: vi.fn(),
   moveRunPokemon: vi.fn(),
@@ -78,7 +80,7 @@ afterEach(() => {
 
 describe('RunPokemonPanel editing', () => {
   it('opens the modal without removing card controls', async () => {
-    render(<RunPokemonPanel runId={runId} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} />);
 
     fireEvent.click(
       await screen.findByRole('button', {
@@ -99,27 +101,8 @@ describe('RunPokemonPanel editing', () => {
     ).toBeDefined();
   });
 
-  it('reports the list when it loads and again after every change', async () => {
-    const onPokemonChange = vi.fn();
-
-    render(<RunPokemonPanel runId={runId} onPokemonChange={onPokemonChange} />);
-
-    await waitFor(() => {
-      expect(onPokemonChange).toHaveBeenLastCalledWith([pikachu]);
-    });
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Editar Pica' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Simular guardado' }));
-
-    await waitFor(() => {
-      expect(onPokemonChange).toHaveBeenLastCalledWith([
-        expect.objectContaining({ id: pikachu.id, nickname: 'Nuevo apodo' }),
-      ]);
-    });
-  });
-
   it('closes the modal when cancelling', async () => {
-    render(<RunPokemonPanel runId={runId} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} />);
 
     fireEvent.click(
       await screen.findByRole('button', {
@@ -147,7 +130,7 @@ describe('RunPokemonPanel editing', () => {
   });
 
   it('updates the card and shiny sprite after saving', async () => {
-    render(<RunPokemonPanel runId={runId} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} />);
 
     fireEvent.click(
       await screen.findByRole('button', {

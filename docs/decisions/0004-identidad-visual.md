@@ -18,7 +18,7 @@ La identidad combina una base de grafito con superficies sobrias, albaricoque pa
 
 ## Superficies y composición
 
-La landing demuestra una escena ilustrativa, con el gameplay como centro y el equipo como overlay. El estudio del creador incorpora navegación lateral en escritorio y horizontal en móvil. El dashboard funciona como biblioteca de partidas; la gestión prioriza equipo y progreso por encima de administración. El editor mantiene lienzo, toolbar e inspector con grupos plegables y apariencia avanzada secundaria.
+La landing demuestra una escena ilustrativa, con el gameplay como centro y el equipo como overlay. El estudio del creador incorpora navegación lateral plegable en escritorio e inferior en móvil. El dashboard funciona como biblioteca de partidas; la gestión prioriza equipo y progreso por encima de administración. El editor mantiene lienzo, toolbar e inspector con grupos plegables y apariencia avanzada secundaria.
 
 Rutas existentes: `/` (presentación), `/app` (partidas), `/app/runs/:id` (gestión), `/app/runs/:id/overlays` (editor), `/app/runs/:id/overlays/:overlayId/preview` (preview), `/obs/:token` (salida pública para OBS), `/invite/:token` (invitación) y galería de componentes solo en desarrollo. No hay actualmente una página pública de seguimiento separada del overlay: el rediseño no inventa esa superficie ni sugiere que exista.
 

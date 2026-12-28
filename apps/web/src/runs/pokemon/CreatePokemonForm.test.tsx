@@ -317,4 +317,32 @@ describe('CreatePokemonForm', () => {
       }),
     ).toHaveProperty('value', '');
   });
+
+  it('keeps the data and asks for the list again when the result is unknown', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'WRITE_OUTCOME_UNKNOWN' }), { status: 500 }),
+    );
+
+    const onCreated = vi.fn();
+    const onRequery = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue(true);
+
+    render(<CreatePokemonForm runId={runId} onCreated={onCreated} onRequery={onRequery} />);
+
+    selectGreninja();
+    fireEvent.change(screen.getByLabelText('Apodo'), { target: { value: 'Ninja' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar Pokémon' }));
+
+    const recheck = await screen.findByRole('button', { name: 'Volver a consultar' });
+    const submit = screen.getByRole('button', { name: 'Registrar Pokémon' });
+
+    expect(submit).toHaveProperty('disabled', true);
+
+    fireEvent.click(recheck);
+
+    expect(await screen.findByText(/puede quedar duplicado/)).toBeDefined();
+    expect(submit).toHaveProperty('disabled', false);
+    expect(screen.getByLabelText('Apodo')).toHaveProperty('value', 'Ninja');
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

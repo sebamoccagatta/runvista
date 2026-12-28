@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listRunPokemon, type RunPokemon } from './pokemon.api';
 import { RunPokemonPanel } from './RunPokemonPanel';
 
+vi.mock('./TeamPublicationStatus', () => ({ TeamPublicationStatus: () => null }));
+
 vi.mock('./pokemon.api', () => ({
   listRunPokemon: vi.fn(),
   moveRunPokemon: vi.fn(),
@@ -54,40 +56,46 @@ afterEach(() => {
 
 describe('RunPokemonPanel live updates', () => {
   it('shows what someone else did as soon as the refresh key changes', async () => {
-    const { rerender } = render(<RunPokemonPanel runId={runId} refreshKey={0} />);
+    const { rerender } = render(
+      <RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={0} />,
+    );
 
     expect(await screen.findByText('Rayo')).toBeDefined();
-    expect(screen.queryByText('Ninja')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Caja 0' })).toBeDefined();
 
     vi.mocked(listRunPokemon).mockResolvedValue([pikachu, greninja]);
 
-    rerender(<RunPokemonPanel runId={runId} refreshKey={1} />);
+    rerender(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={1} />);
 
-    expect(await screen.findByText('Ninja')).toBeDefined();
+    expect(await screen.findByRole('tab', { name: 'Caja 1' })).toBeDefined();
     expect(listRunPokemon).toHaveBeenCalledTimes(2);
   });
 
   it('refreshes without going back to the loading state', async () => {
-    const { rerender } = render(<RunPokemonPanel runId={runId} refreshKey={0} />);
+    const { rerender } = render(
+      <RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={0} />,
+    );
 
     await screen.findByText('Rayo');
 
     vi.mocked(listRunPokemon).mockReturnValue(new Promise(() => undefined));
 
-    rerender(<RunPokemonPanel runId={runId} refreshKey={1} />);
+    rerender(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={1} />);
 
     expect(screen.queryByText('Cargando Pokémon...')).toBeNull();
     expect(screen.getByText('Rayo')).toBeDefined();
   });
 
   it('keeps what is on screen when a background refresh fails', async () => {
-    const { rerender } = render(<RunPokemonPanel runId={runId} refreshKey={0} />);
+    const { rerender } = render(
+      <RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={0} />,
+    );
 
     await screen.findByText('Rayo');
 
     vi.mocked(listRunPokemon).mockRejectedValue(new Error('network'));
 
-    rerender(<RunPokemonPanel runId={runId} refreshKey={1} />);
+    rerender(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={1} />);
 
     await waitFor(() => {
       expect(listRunPokemon).toHaveBeenCalledTimes(2);
@@ -100,17 +108,19 @@ describe('RunPokemonPanel live updates', () => {
   it('still reports an error when the first load fails', async () => {
     vi.mocked(listRunPokemon).mockRejectedValue(new Error('network'));
 
-    render(<RunPokemonPanel runId={runId} refreshKey={0} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={0} />);
 
     expect(await screen.findByRole('alert')).toBeDefined();
   });
 
   it('does not reload when nothing changed', async () => {
-    const { rerender } = render(<RunPokemonPanel runId={runId} refreshKey={0} />);
+    const { rerender } = render(
+      <RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={0} />,
+    );
 
     await screen.findByText('Rayo');
 
-    rerender(<RunPokemonPanel runId={runId} refreshKey={0} />);
+    rerender(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} refreshKey={0} />);
 
     expect(listRunPokemon).toHaveBeenCalledTimes(1);
   });

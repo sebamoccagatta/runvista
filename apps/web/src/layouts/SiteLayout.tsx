@@ -22,36 +22,27 @@ function Navigation({ creator = false }: { creator?: boolean }) {
 export function SiteLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  // La biblioteca. La partida abierta usa su propio contenedor (StudioShell).
   const creator = pathname.startsWith('/app');
-  // La biblioteca (/app) no lleva barra lateral: la navegación pasa a la cabecera.
-  const library = pathname === '/app';
 
   return (
     <div
-      className={`runvista-shell ${creator ? 'creator-shell' : pathname === '/' ? 'public-shell' : 'utility-shell'}${library ? ' library-shell' : ''}`}
+      className={`runvista-shell ${creator ? 'creator-shell library-shell' : pathname === '/' ? 'public-shell' : 'utility-shell'}`}
     >
       <a href="#main-content" className="site-skip-link">
         Saltar al contenido
       </a>
       <header className="site-header">
         <div className="site-header-inner">
-          <div className="flex items-center gap-6">
-            <NavLink to="/" className="site-wordmark" aria-label="Runvista — Inicio">
-              <BrandMark /> Runvista
-            </NavLink>
-            {creator && !library && <span className="creator-context">Estudio del creador</span>}
-          </div>
+          <NavLink to="/" className="site-wordmark" aria-label="Runvista — Inicio">
+            <BrandMark /> Runvista
+          </NavLink>
           <div className="site-header-end">
-            {(!creator || library) && <Navigation creator={creator} />}
-            <AuthControls onHome={library ? () => navigate('/') : undefined} />
+            <Navigation creator={creator} />
+            <AuthControls onHome={creator ? () => navigate('/') : undefined} />
           </div>
         </div>
       </header>
-      {creator && !library && (
-        <aside className="creator-rail">
-          <Navigation creator />
-        </aside>
-      )}
       <div id="main-content" tabIndex={-1} className={creator ? 'creator-content' : ''}>
         <Outlet />
       </div>

@@ -1,5 +1,5 @@
 import { apiUrl } from '../../config/api-url';
-import { RunApiError } from '../api/runs.api';
+import { RunApiError, getRejectedWriteMessage, readErrorCode } from '../api/runs.api';
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -31,7 +31,11 @@ export async function getObsAccess(runId: string, overlayId: string): Promise<Ob
   });
 
   if (!response.ok) {
-    throw new RunApiError('No pudimos consultar el enlace para OBS', response.status);
+    throw new RunApiError(
+      'No pudimos consultar el enlace para OBS',
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   const data: unknown = await response.json();
@@ -71,7 +75,11 @@ export async function generateObsAccess(runId: string, overlayId: string): Promi
   });
 
   if (!response.ok) {
-    throw new RunApiError('No pudimos generar el enlace para OBS', response.status);
+    throw new RunApiError(
+      'No pudimos generar el enlace para OBS',
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   const data: unknown = await response.json();
@@ -91,11 +99,21 @@ export async function revokeObsAccess(runId: string, overlayId: string): Promise
   });
 
   if (!response.ok) {
-    throw new RunApiError('No pudimos revocar el acceso para OBS', response.status);
+    throw new RunApiError(
+      'No pudimos revocar el acceso para OBS',
+      response.status,
+      await readErrorCode(response),
+    );
   }
 }
 
 export function getObsAccessErrorMessage(error: unknown): string {
+  const rejected = getRejectedWriteMessage(error);
+
+  if (rejected) {
+    return rejected;
+  }
+
   if (error instanceof RunApiError) {
     if (error.status === 401) {
       return 'Tu sesión expiró. Iniciá sesión nuevamente.';

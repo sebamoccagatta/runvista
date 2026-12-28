@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import {
   RUN_STATUSES,
@@ -22,11 +22,24 @@ interface RunFormProps {
   initialValues?: RunFormValues;
   saving: boolean;
   error: string | null;
+  /** Aviso sobre un guardado anterior sin confirmar. */
+  notice?: ReactNode;
+  /** Impide volver a enviar sin perder lo escrito. */
+  submitBlocked?: boolean;
   onCancel: () => void;
   onSubmit: (values: RunFormValues) => Promise<void>;
 }
 
-export function RunForm({ run, initialValues, saving, error, onCancel, onSubmit }: RunFormProps) {
+export function RunForm({
+  run,
+  initialValues,
+  saving,
+  error,
+  notice,
+  submitBlocked = false,
+  onCancel,
+  onSubmit,
+}: RunFormProps) {
   const editing = Boolean(run);
 
   const [title, setTitle] = useState(initialValues?.title ?? run?.title ?? '');
@@ -39,7 +52,7 @@ export function RunForm({ run, initialValues, saving, error, onCancel, onSubmit 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (saving) {
+    if (saving || submitBlocked) {
       return;
     }
 
@@ -160,12 +173,14 @@ export function RunForm({ run, initialValues, saving, error, onCancel, onSubmit 
             </p>
           )}
 
+          {notice}
+
           <div className="flex flex-wrap justify-end gap-3">
             <button type="button" className={secondaryButton} disabled={saving} onClick={onCancel}>
               Cancelar
             </button>
 
-            <button type="submit" className={primaryButton} disabled={saving}>
+            <button type="submit" className={primaryButton} disabled={saving || submitBlocked}>
               {saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Crear partida'}
             </button>
           </div>

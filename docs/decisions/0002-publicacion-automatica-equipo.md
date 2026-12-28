@@ -34,3 +34,7 @@ El equipo se publica solo, al instante, cada vez que cambia lo que se ve en el o
 - Las medallas siguen un modelo distinto y complementario: se leen en vivo, sin snapshot (ver [overlays](../architecture/overlays.md)).
 
 Detalles de la implementación en [overlays](../architecture/overlays.md).
+
+## Actualización: B7.1
+
+El estudio vuelve a ofrecer una publicación manual, **Publicar ahora**, junto a la fecha de la última publicación. Es un respaldo: la publicación automática no cambia y el botón usa el mismo `POST /api/runs/:runId/pokemon/publish`. Sirve cuando una publicación automática falló, porque ese error no llega a la pantalla. Reemplaza el descarte de «Mantener un botón de respaldo».

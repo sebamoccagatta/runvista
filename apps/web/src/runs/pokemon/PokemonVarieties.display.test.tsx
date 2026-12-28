@@ -16,6 +16,8 @@ const apiMocks = vi.hoisted(() => ({
   listRunPokemon: vi.fn(),
 }));
 
+vi.mock('./TeamPublicationStatus', () => ({ TeamPublicationStatus: () => null }));
+
 vi.mock('./pokemon.api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./pokemon.api')>();
 
@@ -58,7 +60,7 @@ describe('Pokemon variety display', () => {
   it('shows the selected variety in the team', async () => {
     apiMocks.listRunPokemon.mockResolvedValue([pokemon]);
 
-    render(<RunPokemonPanel runId={pokemon.runId} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={pokemon.runId} />);
 
     expect(await screen.findByText('Draco')).toBeDefined();
 
@@ -81,7 +83,7 @@ describe('Pokemon variety display', () => {
       },
     ]);
 
-    render(<RunPokemonPanel runId={pokemon.runId} />);
+    render(<RunPokemonPanel tab="box" onTabChange={vi.fn()} runId={pokemon.runId} />);
 
     const image = await screen.findByRole('img', {
       name: 'Charizard Mega X shiny',

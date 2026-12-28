@@ -6,7 +6,12 @@ import {
   type OverlayLayout,
 } from '@runvista/overlay-engine';
 
-import { RATE_LIMITED_MESSAGE, RunApiError, readErrorCode } from '../api/runs.api';
+import {
+  RATE_LIMITED_MESSAGE,
+  RunApiError,
+  getRejectedWriteMessage,
+  readErrorCode,
+} from '../api/runs.api';
 
 export { createDefaultOverlayLayout };
 
@@ -133,6 +138,12 @@ export async function deleteRunOverlay(runId: string, overlayId: string): Promis
 }
 
 export function getOverlayErrorMessage(error: unknown): string {
+  const rejected = getRejectedWriteMessage(error);
+
+  if (rejected) {
+    return rejected;
+  }
+
   if (error instanceof RunApiError) {
     switch (error.status) {
       case 400:

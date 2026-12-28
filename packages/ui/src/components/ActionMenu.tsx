@@ -7,6 +7,8 @@ export interface ActionMenuItem {
   onSelect: () => void;
   icon?: IconName;
   tone?: 'danger';
+  /** La opción lleva a la página que ya está abierta. */
+  current?: boolean;
 }
 
 export interface ActionMenuProps {
@@ -19,6 +21,8 @@ export interface ActionMenuProps {
   header?: ReactNode;
   disabled?: boolean;
   triggerClassName?: string;
+  /** Hacia dónde se abre; `top` es para barras fijas al pie. */
+  placement?: 'bottom' | 'top';
 }
 
 /**
@@ -33,6 +37,7 @@ export function ActionMenu({
   header,
   disabled = false,
   triggerClassName = '',
+  placement = 'bottom',
 }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -121,7 +126,9 @@ export function ActionMenu({
       </button>
 
       {expanded && (
-        <div className="absolute top-full right-0 z-30 mt-1 w-48 rounded-lg border border-border bg-surface-raised p-1 shadow-lg shadow-black/40">
+        <div
+          className={`absolute ${placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-1'} right-0 z-30 w-48 rounded-lg border border-border bg-surface-raised p-1 shadow-lg shadow-black/40`}
+        >
           {header && <div className="border-b border-border px-3 py-2">{header}</div>}
           <div ref={menuRef} id={menuId} role="menu" aria-label={label} onKeyDown={handleKeyDown}>
             {items.map((item) => (
@@ -130,12 +137,17 @@ export function ActionMenu({
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
+                aria-current={item.current ? 'page' : undefined}
                 onClick={() => {
                   close();
                   item.onSelect();
                 }}
                 className={`flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-semibold hover:bg-subtle focus:bg-subtle ${
-                  item.tone === 'danger' ? 'text-danger' : 'text-text-primary'
+                  item.tone === 'danger'
+                    ? 'text-danger'
+                    : item.current
+                      ? 'text-accent'
+                      : 'text-text-primary'
                 }`}
               >
                 {item.icon && <Icon name={item.icon} className="size-4" />}

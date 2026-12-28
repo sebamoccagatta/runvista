@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@runvista/ui';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
 import { getPokemonSpecies } from '@runvista/pokemon/species';
@@ -13,26 +13,40 @@ import {
   listRunPokemon,
   moveRunPokemon,
   type MovePokemonInput,
+  type PokemonStatus,
   type RunPokemon,
 } from './pokemon.api';
+import { POKEMON_TABS, type PokemonTab } from './pokemon-tabs';
+import { RegisterPokemonDialog } from './RegisterPokemonDialog';
+import { TeamPublicationStatus } from './TeamPublicationStatus';
 
-import { ObsAutoUpdateNotice } from './ObsAutoUpdateNotice';
+import { isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
+import { SectionHeader } from '../studio/StudioSection';
+import { primaryButton } from '../types';
+
+const TAB_LABELS: Record<PokemonTab, string> = {
+  team: 'Equipo',
+  box: 'Caja',
+  cemetery: 'Cementerio',
+};
+
+const STATUS_TABS: Record<PokemonStatus, PokemonTab> = {
+  TEAM: 'team',
+  BOX: 'box',
+  FAINTED: 'cemetery',
+};
 
 interface RunPokemonPanelProps {
   runId: string;
-  /**
-   * Avisa cada vez que cambia la lista (carga, alta, edición o movimiento), para
-   * que otros paneles de la página usen los datos actuales sin volver a consultar.
-   * Debe ser una referencia estable.
-   */
-  onPokemonChange?: (pokemon: RunPokemon[]) => void;
+  tab: PokemonTab;
+  onTabChange: (tab: PokemonTab) => void;
   /**
    * Sube cuando otra persona cambió los Pokémon de la partida. Cada cambio vuelve a pedir
    * la lista, en silencio: no muestra "Cargando" ni reemplaza lo que ya se ve por un error.
    */
   refreshKey?: number;
-  /** Progress is placed beside the team workflow, before storage and registration. */
-  afterTeam?: ReactNode;
 }
 
 const TEAM_SLOTS = [1, 2, 3, 4, 5, 6] as const;
@@ -125,12 +139,12 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
       <div className="flex flex-1 flex-col gap-3 p-3">
         <div className="min-w-0 space-y-1">
           <div className="flex items-start justify-between gap-2">
-            <h4
+            <h3
               className="min-w-0 truncate text-sm font-bold text-text-primary sm:text-base"
               title={displayName}
             >
               {displayName}
-            </h4>
+            </h3>
           </div>
 
           {hasNickname && <p className="truncate text-xs text-text-secondary">{formName}</p>}
@@ -187,7 +201,7 @@ function PokemonCard({ pokemon, occupiedSlots, moving, onMove, onEdit }: Pokemon
             </option>
 
             <option value="FAINTED" disabled={pokemon.status === 'FAINTED'}>
-              Bajas
+              Cementerio
             </option>
 
             {TEAM_SLOTS.map((slot) => (
@@ -216,12 +230,7 @@ function EmptyTeamSlot({ slot }: EmptyTeamSlotProps) {
   );
 }
 
-function RunPokemonPanelContent({
-  runId,
-  onPokemonChange,
-  refreshKey = 0,
-  afterTeam,
-}: RunPokemonPanelProps) {
+function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: RunPokemonPanelProps) {
   const [pokemon, setPokemon] = useState<RunPokemon[]>([]);
   const loadedRef = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -229,10 +238,8 @@ function RunPokemonPanelContent({
   const [actionError, setActionError] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    onPokemonChange?.(pokemon);
-  }, [pokemon, onPokemonChange]);
+  const [registering, setRegistering] = useState(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -264,6 +271,7 @@ function RunPokemonPanelContent({
 
     try {
       setPokemon(await listRunPokemon(runId));
+      loadedRef.current = true;
     } catch (error) {
       setLoadError(getPokemonErrorMessage(error));
     } finally {
@@ -271,9 +279,21 @@ function RunPokemonPanelContent({
     }
   }
 
+  /** Vuelve a pedir la lista sin desmontar nada, para revisar un guardado sin confirmar. */
+  async function requeryPokemon(): Promise<boolean> {
+    setPokemon(await listRunPokemon(runId));
+
+    return true;
+  }
+
+  const moveReview = useSaveReview(requeryPokemon);
+
   function handleCreated(created: RunPokemon) {
-    setPokemon((current) => [...current, created]);
+    // Un aviso en vivo pudo traerlo antes que la respuesta.
+    setPokemon((current) => [...current.filter((item) => item.id !== created.id), created]);
     setActionError(null);
+    setRegistering(false);
+    onTabChange(STATUS_TABS[created.status]);
   }
 
   function handleUpdated(updated: RunPokemon) {
@@ -283,67 +303,56 @@ function RunPokemonPanelContent({
   }
 
   async function handleMove(currentPokemon: RunPokemon, input: MovePokemonInput) {
-    if (movingId !== null || editingId !== null) {
+    if (movingId !== null || editingId !== null || moveReview.blocked) {
       return;
     }
 
     setMovingId(currentPokemon.id);
     setActionError(null);
+    moveReview.clear();
 
     try {
       const updated = await moveRunPokemon(runId, currentPokemon.id, input);
 
       setPokemon((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     } catch (error) {
-      setActionError(getPokemonErrorMessage(error));
+      if (isWriteOutcomeUnknown(error)) {
+        await moveReview.check();
+      } else {
+        setActionError(getPokemonErrorMessage(error));
+      }
     } finally {
       setMovingId(null);
     }
   }
 
-  const team = pokemon.filter((item) => item.status === 'TEAM');
+  const lists: Record<PokemonTab, RunPokemon[]> = {
+    team: pokemon.filter((item) => item.status === 'TEAM'),
+    box: pokemon.filter((item) => item.status === 'BOX'),
+    cemetery: pokemon.filter((item) => item.status === 'FAINTED'),
+  };
 
-  const box = pokemon.filter((item) => item.status === 'BOX');
-
-  const fainted = pokemon.filter((item) => item.status === 'FAINTED');
-
-  const occupiedSlots = team
+  const occupiedSlots = lists.team
     .map((item) => item.teamSlot)
     .filter((slot): slot is number => slot !== null);
 
   const editingPokemon =
     editingId === null ? undefined : pokemon.find((item) => item.id === editingId);
 
-  if (loading) {
-    return (
-      <section aria-label="Pokémon de la partida" className="min-w-0 space-y-8">
-        <p role="status" className="text-sm text-text-secondary">
-          Cargando Pokémon...
-        </p>
-        <div key="run-progress">{afterTeam}</div>
-      </section>
-    );
-  }
+  function handleTabKey(event: KeyboardEvent) {
+    const index = POKEMON_TABS.indexOf(tab);
+    const next = {
+      ArrowRight: (index + 1) % POKEMON_TABS.length,
+      ArrowLeft: (index - 1 + POKEMON_TABS.length) % POKEMON_TABS.length,
+      Home: 0,
+      End: POKEMON_TABS.length - 1,
+    }[event.key];
 
-  if (loadError) {
-    return (
-      <section aria-label="Pokémon de la partida" className="min-w-0 space-y-8">
-        <div className="space-y-3 rounded-xl border border-danger/30 bg-surface p-5">
-          <p role="alert" className="text-sm text-danger">
-            {loadError}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => void reload()}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-on-brand"
-          >
-            Reintentar
-          </button>
-        </div>
-        <div key="run-progress">{afterTeam}</div>
-      </section>
-    );
+    if (next !== undefined) {
+      event.preventDefault();
+      onTabChange(POKEMON_TABS[next]!);
+      tabsRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+    }
   }
 
   function renderPokemonCard(item: RunPokemon) {
@@ -352,7 +361,7 @@ function RunPokemonPanelContent({
         key={item.id}
         pokemon={item}
         occupiedSlots={occupiedSlots}
-        moving={movingId !== null}
+        moving={movingId !== null || moveReview.blocked}
         onMove={(selected, input) => {
           void handleMove(selected, input);
         }}
@@ -363,136 +372,155 @@ function RunPokemonPanelContent({
     );
   }
 
-  return (
-    <section aria-label="Pokémon de la partida" className="min-w-0 space-y-8">
-      <h2 className="sr-only">Pokémon de la partida</h2>
+  const ready = !loading && !loadError;
 
-      {actionError && (
-        <p
-          role="alert"
-          className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger"
-        >
-          {actionError}
+  return (
+    <>
+      <SectionHeader
+        title="Pokémon"
+        description="Tu equipo, tu caja y los que quedaron en el camino."
+        action={
+          ready && (
+            <button type="button" className={primaryButton} onClick={() => setRegistering(true)}>
+              <Icon name="plus" className="size-4" /> Registrar Pokémon
+            </button>
+          )
+        }
+      />
+
+      {loading && (
+        <p role="status" className="text-sm text-text-secondary">
+          Cargando Pokémon...
         </p>
       )}
 
-      <section aria-label="Equipo Pokémon" className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-xl font-semibold">Equipo</h3>
-
-            <p className="mt-1 text-xs text-text-secondary">Tus Pokémon activos</p>
-          </div>
-
-          <span className="rounded-full border border-white/10 bg-surface px-3 py-1 text-sm font-bold text-text-primary">
-            {team.length} / 6
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          {TEAM_SLOTS.map((slot) => {
-            const member = team.find((item) => item.teamSlot === slot);
-
-            return (
-              <div key={slot} className="flex min-w-0 flex-col gap-2">
-                <p className="px-1 text-xs font-medium text-text-secondary sm:text-xs">
-                  Posición {slot}
-                </p>
-
-                <div className="flex flex-1 flex-col">
-                  {member ? renderPokemonCard(member) : <EmptyTeamSlot slot={slot} />}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <details className="text-sm text-text-secondary">
-        <summary className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-accent">
-          <Icon name="monitor" className="h-4 w-4" /> Cómo se actualiza el equipo en OBS{' '}
-          <Icon name="chevron-down" className="h-4 w-4" />
-        </summary>
-        <div className="mt-2 max-w-2xl">
-          <ObsAutoUpdateNotice />
-        </div>
-      </details>
-
-      <div key="run-progress">{afterTeam}</div>
-
-      <section aria-label="Caja Pokémon" className="space-y-4 border-t border-white/10 pt-7">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-xl font-semibold">Caja</h3>
-
-            <p className="mt-1 text-xs text-text-secondary">Pokémon almacenados</p>
-          </div>
-
-          <span className="text-sm text-text-secondary">{box.length} Pokémon</span>
-        </div>
-
-        {box.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-text-secondary">
-            Todavía no hay Pokémon en la caja.
+      {loadError && (
+        <div className="space-y-3 rounded-card border border-danger/30 bg-surface p-5">
+          <p role="alert" className="text-sm text-danger">
+            {loadError}
           </p>
-        ) : (
-          <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
-            {box.map(renderPokemonCard)}
-          </div>
-        )}
-      </section>
 
-      <section aria-label="Bajas Pokémon" className="space-y-4 border-t border-white/10 pt-7">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-xl font-semibold">Bajas</h3>
-
-            <p className="mt-1 text-xs text-text-secondary">Pokémon perdidos durante la aventura</p>
-          </div>
-
-          <span className="text-sm text-text-secondary">{fainted.length} Pokémon</span>
+          <button type="button" onClick={() => void reload()} className={primaryButton}>
+            Reintentar
+          </button>
         </div>
-
-        {fainted.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-text-secondary">
-            No hay bajas registradas.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
-            {fainted.map(renderPokemonCard)}
-          </div>
-        )}
-      </section>
-
-      <div id="registrar-pokemon" className="scroll-mt-24 border-t border-border pt-7">
-        <CreatePokemonForm runId={runId} occupiedSlots={occupiedSlots} onCreated={handleCreated} />
-      </div>
-
-      {editingPokemon && (
-        <EditPokemonDialog
-          key={editingPokemon.id}
-          pokemon={editingPokemon}
-          onUpdated={handleUpdated}
-          onClose={() => setEditingId(null)}
-        />
       )}
-    </section>
+
+      {ready && (
+        <>
+          <div
+            ref={tabsRef}
+            role="tablist"
+            aria-label="Pokémon de la partida"
+            onKeyDown={handleTabKey}
+            className="flex gap-6 border-b border-border"
+          >
+            {POKEMON_TABS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                id={`pokemon-tab-${item}`}
+                aria-selected={item === tab}
+                aria-controls="pokemon-tab-panel"
+                tabIndex={item === tab ? 0 : -1}
+                onClick={() => onTabChange(item)}
+                className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 text-sm font-semibold transition-colors ${
+                  item === tab
+                    ? 'border-accent text-accent'
+                    : 'border-transparent text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {TAB_LABELS[item]}{' '}
+                <span className="rounded bg-surface-raised px-1.5 text-xs text-text-secondary tabular-nums">
+                  {item === 'team' ? `${lists.team.length} / 6` : lists[item].length}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {actionError && (
+            <p
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger"
+            >
+              {actionError}
+            </p>
+          )}
+
+          <SaveReviewNotice review={moveReview.review} onCheck={() => void moveReview.check()}>
+            Ya actualizamos la lista. Revisá dónde está el Pokémon antes de volver a moverlo.
+          </SaveReviewNotice>
+
+          <div
+            id="pokemon-tab-panel"
+            role="tabpanel"
+            aria-labelledby={`pokemon-tab-${tab}`}
+            className="space-y-5"
+          >
+            {tab === 'team' ? (
+              <>
+                <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                  {TEAM_SLOTS.map((slot) => {
+                    const member = lists.team.find((item) => item.teamSlot === slot);
+
+                    return (
+                      <div key={slot} className="flex min-w-0 flex-col gap-1.5">
+                        <p className="px-1 text-xs font-medium text-text-secondary">
+                          Posición {slot}
+                        </p>
+
+                        <div className="flex flex-1 flex-col">
+                          {member ? renderPokemonCard(member) : <EmptyTeamSlot slot={slot} />}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <TeamPublicationStatus
+                  runId={runId}
+                  teamVersion={lists.team.map((item) => `${item.id}:${item.updatedAt}`).join()}
+                />
+              </>
+            ) : lists[tab].length === 0 ? (
+              <p className="rounded-card border border-dashed border-border p-8 text-center text-sm text-text-secondary">
+                {tab === 'box'
+                  ? 'Todavía no hay Pokémon en la caja.'
+                  : 'No hay Pokémon en el cementerio.'}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]">
+                {lists[tab].map(renderPokemonCard)}
+              </div>
+            )}
+          </div>
+
+          <RegisterPokemonDialog open={registering} onClose={() => setRegistering(false)}>
+            <CreatePokemonForm
+              runId={runId}
+              occupiedSlots={occupiedSlots}
+              onCreated={handleCreated}
+              onRequery={requeryPokemon}
+              onShowList={() => setRegistering(false)}
+            />
+          </RegisterPokemonDialog>
+
+          {editingPokemon && (
+            <EditPokemonDialog
+              key={editingPokemon.id}
+              pokemon={editingPokemon}
+              onUpdated={handleUpdated}
+              onRequery={requeryPokemon}
+              onClose={() => setEditingId(null)}
+            />
+          )}
+        </>
+      )}
+    </>
   );
 }
 
-export function RunPokemonPanel({
-  runId,
-  onPokemonChange,
-  refreshKey,
-  afterTeam,
-}: RunPokemonPanelProps) {
-  return (
-    <RunPokemonPanelContent
-      key={runId}
-      runId={runId}
-      onPokemonChange={onPokemonChange}
-      refreshKey={refreshKey}
-      afterTeam={afterTeam}
-    />
-  );
+export function RunPokemonPanel(props: RunPokemonPanelProps) {
+  return <RunPokemonPanelContent key={props.runId} {...props} />;
 }

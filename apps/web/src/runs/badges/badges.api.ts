@@ -1,7 +1,7 @@
 import { apiUrl } from '../../config/api-url';
 import { isBadgeImageUrl } from '@runvista/pokemon/badges';
 
-import { RunApiError } from '../api/runs.api';
+import { RunApiError, readErrorCode } from '../api/runs.api';
 
 export interface RunBadge {
   key: string;
@@ -111,7 +111,11 @@ export async function getRunBadges(runId: string, signal?: AbortSignal): Promise
   });
 
   if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
+    throw new RunApiError(
+      `La API respondió con HTTP ${response.status}`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   const payload: unknown = await response.json();
@@ -140,7 +144,11 @@ export async function setRunBadge(
   );
 
   if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
+    throw new RunApiError(
+      `La API respondió con HTTP ${response.status}`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   const payload = (await response.json()) as { obtainedAt?: unknown };

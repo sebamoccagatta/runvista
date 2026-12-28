@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -13,7 +14,11 @@ import {
   type RunPokemon,
 } from './pokemon.api';
 
+import { RunApiError } from '../api/runs.api';
+import type { PokemonTab } from './pokemon-tabs';
 import { RunPokemonPanel } from './RunPokemonPanel';
+
+vi.mock('./TeamPublicationStatus', () => ({ TeamPublicationStatus: () => null }));
 
 vi.mock('./pokemon.api', () => ({
   listRunPokemon: vi.fn(),
@@ -65,119 +70,80 @@ afterEach(() => {
   cleanup();
 });
 
+function Panel({ initialTab = 'team' }: { initialTab?: PokemonTab }) {
+  const [tab, setTab] = useState(initialTab);
+
+  return <RunPokemonPanel runId={runId} tab={tab} onTabChange={setTab} />;
+}
+
 describe('RunPokemonPanel', () => {
-  it('keeps progress available while Pokemon load without resetting its controls', async () => {
-    let completeLoad: ((pokemon: RunPokemon[]) => void) | undefined;
-    vi.mocked(listRunPokemon).mockReturnValue(
-      new Promise((resolve) => {
-        completeLoad = resolve;
-      }),
-    );
-    render(
-      <RunPokemonPanel
-        runId={runId}
-        afterTeam={
-          <label>
-            <input type="checkbox" />
-            Progreso de la partida
-          </label>
-        }
-      />,
-    );
-    const progress = screen.getByRole('checkbox', { name: 'Progreso de la partida' });
-    fireEvent.click(progress);
-    expect(progress).toHaveProperty('checked', true);
-    completeLoad?.([]);
-    await screen.findByText('Posición 1 libre');
-    expect(screen.getByRole('checkbox', { name: 'Progreso de la partida' })).toBe(progress);
-    expect(progress).toHaveProperty('checked', true);
-  });
-
-  it('keeps progress usable when loading Pokemon fails', async () => {
-    vi.mocked(listRunPokemon).mockRejectedValue(new Error('Unavailable'));
-    const markProgress = vi.fn();
-    render(
-      <RunPokemonPanel
-        runId={runId}
-        afterTeam={
-          <button type="button" onClick={markProgress}>
-            Marcar medalla
-          </button>
-        }
-      />,
-    );
-    await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: 'Marcar medalla' }));
-    expect(markProgress).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
-  });
-
   it('shows the six empty team slots', async () => {
-    render(<RunPokemonPanel runId={runId} />);
+    render(<Panel />);
 
     expect(await screen.findByText('Posición 1 libre')).toBeDefined();
-
     expect(screen.getByText('Posición 6 libre')).toBeDefined();
-
-    expect(screen.getByText('0 / 6')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Equipo 0 / 6', selected: true })).toBeDefined();
   });
 
-  it('loads Pokemon into their correct sections', async () => {
+  it('separates team, box and cemetery in tabs', async () => {
     vi.mocked(listRunPokemon).mockResolvedValue([pikachu, greninja]);
 
-    render(<RunPokemonPanel runId={runId} />);
+    render(<Panel />);
 
-    const team = await screen.findByRole('region', {
-      name: 'Equipo Pokémon',
-    });
+    const team = await screen.findByRole('tabpanel', { name: 'Equipo 1 / 6' });
 
-    const box = screen.getByRole('region', {
-      name: 'Caja Pokémon',
-    });
+    expect(within(team).getByRole('heading', { name: 'Pikachu' })).toBeDefined();
+    expect(within(team).queryByText('Ninja')).toBeNull();
 
-    expect(
-      within(team).getByRole('heading', {
-        name: 'Pikachu',
-      }),
-    ).toBeDefined();
+    fireEvent.click(screen.getByRole('tab', { name: 'Caja 1' }));
+
+    const box = screen.getByRole('tabpanel', { name: 'Caja 1' });
 
     expect(within(box).getByText('Ninja')).toBeDefined();
+    expect(within(box).queryByRole('heading', { name: 'Pikachu' })).toBeNull();
 
-    expect(screen.getByText('1 / 6')).toBeDefined();
+    fireEvent.click(screen.getByRole('tab', { name: 'Cementerio 0' }));
+
+    expect(screen.getByText('No hay Pokémon en el cementerio.')).toBeDefined();
+    // Cambiar de pestaña no vuelve a pedir la lista.
+    expect(listRunPokemon).toHaveBeenCalledTimes(1);
   });
 
-  it('adds a newly registered Pokemon', async () => {
-    render(<RunPokemonPanel runId={runId} />);
+  it('moves between tabs with the arrow keys', async () => {
+    render(<Panel />);
 
-    await screen.findByText('Posición 1 libre');
+    const team = await screen.findByRole('tab', { name: /^Equipo/ });
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Simular registro',
-      }),
-    );
+    team.focus();
+    fireEvent.keyDown(team, { key: 'ArrowLeft' });
 
-    const box = screen.getByRole('region', {
-      name: 'Caja Pokémon',
-    });
+    const cemetery = screen.getByRole('tab', { name: /^Cementerio/, selected: true });
+
+    expect(document.activeElement).toBe(cemetery);
+  });
+
+  it('adds a newly registered Pokemon and shows where it went', async () => {
+    render(<Panel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar Pokémon' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Registrar Pokémon' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simular registro' }));
+
+    const box = screen.getByRole('tabpanel', { name: 'Caja 1' });
 
     expect(within(box).getByText('Ninja')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('moves a Pokemon from box into the team', async () => {
     vi.mocked(listRunPokemon).mockResolvedValue([greninja]);
+    vi.mocked(moveRunPokemon).mockResolvedValue({ ...greninja, status: 'TEAM', teamSlot: 2 });
 
-    vi.mocked(moveRunPokemon).mockResolvedValue({
-      ...greninja,
-      status: 'TEAM',
-      teamSlot: 2,
-    });
+    render(<Panel initialTab="box" />);
 
-    render(<RunPokemonPanel runId={runId} />);
-
-    const selector = await screen.findByRole('combobox', { name: 'Mover Ninja' });
-
-    fireEvent.change(selector, {
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Mover Ninja' }), {
       target: { value: 'TEAM:2' },
     });
 
@@ -188,19 +154,15 @@ describe('RunPokemonPanel', () => {
       });
     });
 
-    const team = screen.getByRole('region', {
-      name: 'Equipo Pokémon',
-    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Equipo 1 / 6' }));
 
-    await waitFor(() => {
-      expect(within(team).getByText('Ninja')).toBeDefined();
-    });
+    expect(screen.getByText('Ninja')).toBeDefined();
   });
 
   it('prevents moving to an occupied team slot', async () => {
     vi.mocked(listRunPokemon).mockResolvedValue([pikachu, greninja]);
 
-    render(<RunPokemonPanel runId={runId} />);
+    render(<Panel initialTab="box" />);
 
     const selector = await screen.findByRole('combobox', { name: 'Mover Ninja' });
 
@@ -211,24 +173,42 @@ describe('RunPokemonPanel', () => {
 
   it('displays errors without losing loaded Pokemon', async () => {
     vi.mocked(listRunPokemon).mockResolvedValue([greninja]);
-
     vi.mocked(moveRunPokemon).mockRejectedValue(new Error('Conflict'));
-
     vi.mocked(getPokemonErrorMessage).mockReturnValue('Esa posición del equipo ya está ocupada.');
 
-    render(<RunPokemonPanel runId={runId} />);
+    render(<Panel initialTab="box" />);
 
-    const selector = await screen.findByRole('combobox', { name: 'Mover Ninja' });
-
-    fireEvent.change(selector, {
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Mover Ninja' }), {
       target: { value: 'TEAM:1' },
     });
 
-    expect(await screen.findByText('Esa posición del equipo ya está ocupada.')).toHaveProperty(
-      'textContent',
-      'Esa posición del equipo ya está ocupada.',
+    expect(await screen.findByText('Esa posición del equipo ya está ocupada.')).toBeDefined();
+    expect(screen.getByText('Ninja')).toBeDefined();
+  });
+
+  it('blocks moving until the list is read again when the result is unknown', async () => {
+    vi.mocked(listRunPokemon)
+      .mockResolvedValueOnce([greninja])
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce([{ ...greninja, status: 'TEAM', teamSlot: 1 }]);
+    vi.mocked(moveRunPokemon).mockRejectedValue(
+      new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
     );
 
-    expect(screen.getByText('Ninja')).toBeDefined();
+    render(<Panel initialTab="box" />);
+
+    const selector = await screen.findByRole('combobox', { name: 'Mover Ninja' });
+
+    fireEvent.change(selector, { target: { value: 'TEAM:1' } });
+
+    const recheck = await screen.findByRole('button', { name: 'Volver a consultar' });
+
+    expect(selector).toHaveProperty('disabled', true);
+
+    fireEvent.click(recheck);
+
+    expect(await screen.findByText(/Ya actualizamos la lista/)).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Equipo 1 / 6' })).toBeDefined();
+    expect(moveRunPokemon).toHaveBeenCalledTimes(1);
   });
 });

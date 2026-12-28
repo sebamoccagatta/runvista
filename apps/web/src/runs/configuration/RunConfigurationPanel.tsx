@@ -4,7 +4,9 @@ import { POKEMON_GAMES, getPokemonGame } from '@runvista/pokemon';
 import { Card } from '@runvista/ui';
 
 import { apiUrl } from '../../config/api-url';
-import { RunApiError } from '../api/runs.api';
+import { RunApiError, getRejectedWriteMessage, isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
 import { inputStyles, primaryButton, secondaryButton } from '../types';
 
 import {
@@ -50,6 +52,13 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
+  // Solo actualiza lo guardado: lo que la persona escribió sigue en el formulario.
+  const { review, check, clear, blocked } = useSaveReview(async () => {
+    setConfiguration(await getRunConfiguration(runId));
+
+    return true;
+  });
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -83,7 +92,7 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
 
     const increase = parseLevelCapIncrease(levelCapIncrease);
 
-    if (saving || !gameId) return;
+    if (saving || blocked || !gameId) return;
 
     if (increase === null) {
       setError(
@@ -95,6 +104,7 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
     setSaving(true);
     setError(null);
     setSaved(false);
+    clear();
 
     try {
       const result = await saveRunConfiguration(runId, {
@@ -107,14 +117,19 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
       setSaved(true);
       onSaved?.(result);
     } catch (cause) {
-      if (cause instanceof RunApiError && cause.status === 401) {
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else if (cause instanceof RunApiError && cause.status === 401) {
         setLoadState('guest');
       } else if (cause instanceof RunApiError && cause.status === 404) {
         setError('Esta partida ya no está disponible.');
       } else if (cause instanceof RunApiError && cause.status === 400) {
         setError('Revisá el juego y el tipo de desafío.');
       } else {
-        setError('No pudimos guardar la configuración. Intentá nuevamente.');
+        setError(
+          getRejectedWriteMessage(cause) ??
+            'No pudimos guardar la configuración. Intentá nuevamente.',
+        );
       }
     } finally {
       setSaving(false);
@@ -123,19 +138,15 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
 
   const selectedGame = getPokemonGame(gameId);
 
+  const matchesSaved =
+    configuration !== null &&
+    configuration.gameId === gameId &&
+    configuration.challengeType === challengeType &&
+    configuration.levelCapIncrease === parseLevelCapIncrease(levelCapIncrease);
+
   return (
-    <section aria-labelledby="configuration-heading">
-      <Card className="p-6 sm:p-8">
-        <div className="mb-6">
-          <h3 id="configuration-heading" className="text-xl font-bold">
-            Configuración
-          </h3>
-
-          <p className="mt-2 text-sm text-text-secondary">
-            Elegí el juego y el tipo de desafío de tu aventura.
-          </p>
-        </div>
-
+    <section aria-label="Juego y desafío" className="max-w-2xl">
+      <Card className="p-5 sm:p-6">
         {loadState === 'loading' && (
           <p role="status" className="text-sm text-text-secondary">
             Cargando configuración...
@@ -155,7 +166,7 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
 
         {loadState === 'error' && (
           <div className="space-y-4">
-            <p role="alert" className="text-sm text-red-300">
+            <p role="alert" className="text-sm text-danger">
               No pudimos cargar la configuración.
             </p>
 
@@ -265,20 +276,30 @@ export function RunConfigurationPanel({ runId, onSaved }: RunConfigurationPanelP
             {error && (
               <p
                 role="alert"
-                className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300"
+                className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
               >
                 {error}
               </p>
             )}
 
+            <SaveReviewNotice review={review} onCheck={() => void check()}>
+              {matchesSaved
+                ? 'La partida ya tiene esta configuración: no hace falta guardarla otra vez.'
+                : 'La partida todavía no tiene esta configuración. Conservamos lo que elegiste: si querés, podés guardarla otra vez.'}
+            </SaveReviewNotice>
+
             {saved && (
-              <p role="status" className="text-sm font-semibold text-emerald-300">
+              <p role="status" className="text-sm font-semibold text-success">
                 Configuración guardada correctamente.
               </p>
             )}
 
             <div className="flex justify-end">
-              <button type="submit" className={primaryButton} disabled={saving || !gameId}>
+              <button
+                type="submit"
+                className={primaryButton}
+                disabled={saving || blocked || !gameId}
+              >
                 {saving ? 'Guardando...' : 'Guardar configuración'}
               </button>
             </div>

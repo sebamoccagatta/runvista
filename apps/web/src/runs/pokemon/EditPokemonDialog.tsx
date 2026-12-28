@@ -10,10 +10,17 @@ import type { RunPokemon } from './pokemon.api';
 interface EditPokemonDialogProps {
   pokemon: RunPokemon;
   onUpdated: (pokemon: RunPokemon) => void;
+  /** Vuelve a pedir los Pokémon, para revisar un guardado sin confirmar. */
+  onRequery?: () => Promise<boolean>;
   onClose: () => void;
 }
 
-export function EditPokemonDialog({ pokemon, onUpdated, onClose }: EditPokemonDialogProps) {
+export function EditPokemonDialog({
+  pokemon,
+  onUpdated,
+  onRequery,
+  onClose,
+}: EditPokemonDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -111,6 +118,7 @@ export function EditPokemonDialog({ pokemon, onUpdated, onClose }: EditPokemonDi
           pokemon={pokemon}
           onUpdated={handleUpdated}
           onCancel={onClose}
+          onRequery={onRequery}
           embedded
         />
       </div>

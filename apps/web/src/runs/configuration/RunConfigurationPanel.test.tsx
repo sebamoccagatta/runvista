@@ -56,6 +56,24 @@ describe('RunConfigurationPanel', () => {
     expect(screen.getByText('Cargando configuración...')).toBeDefined();
   });
 
+  it('keeps the chosen values and reads the configuration again when the result is unknown', async () => {
+    vi.mocked(saveRunConfiguration).mockRejectedValue(
+      new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
+    );
+
+    renderPanel();
+
+    const game = await screen.findByLabelText('Juego Pokémon');
+
+    fireEvent.change(game, { target: { value: 'red' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+
+    expect(await screen.findByText(/todavía no tiene esta configuración/)).toBeDefined();
+    expect(game).toHaveProperty('value', 'red');
+    expect(getRunConfiguration).toHaveBeenCalledTimes(2);
+    expect(saveRunConfiguration).toHaveBeenCalledTimes(1);
+  });
+
   it('loads an existing configuration', async () => {
     renderPanel();
 

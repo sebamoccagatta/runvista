@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
+import { isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
 import { primaryButton, secondaryButton } from '../types';
 
 import {
@@ -27,6 +30,15 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const { review, check, clear, blocked } = useSaveReview(async () => {
+    const access = await getObsAccess(runId, overlayId);
+
+    setToken(access.token);
+    setHasLegacyAccess(access.hasLegacyAccess);
+
+    return true;
+  });
 
   useEffect(() => {
     let active = true;
@@ -70,7 +82,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
   }
 
   async function handleGenerate() {
-    if (working || loading) return;
+    if (working || loading || blocked) return;
 
     if (
       (token || hasLegacyAccess) &&
@@ -81,6 +93,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
 
     setWorking(true);
     setError(null);
+    clear();
     setMessage(null);
 
     try {
@@ -90,14 +103,18 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
       setHasLegacyAccess(false);
       setMessage('Enlace guardado correctamente. Podrás recuperarlo al volver a abrir el editor.');
     } catch (cause) {
-      setError(getObsAccessErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getObsAccessErrorMessage(cause));
+      }
     } finally {
       setWorking(false);
     }
   }
 
   async function handleRevoke() {
-    if (working || loading) return;
+    if (working || loading || blocked) return;
 
     if (!window.confirm('¿Revocar el acceso? La fuente de OBS dejará de recibir este overlay.')) {
       return;
@@ -105,6 +122,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
 
     setWorking(true);
     setError(null);
+    clear();
     setMessage(null);
 
     try {
@@ -114,7 +132,11 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
       setHasLegacyAccess(false);
       setMessage('Acceso revocado correctamente.');
     } catch (cause) {
-      setError(getObsAccessErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getObsAccessErrorMessage(cause));
+      }
     } finally {
       setWorking(false);
     }
@@ -202,7 +224,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
           <button
             type="button"
             className={primaryButton}
-            disabled={working || loading || Boolean(error && !token && !hasLegacyAccess)}
+            disabled={working || loading || blocked || Boolean(error && !token && !hasLegacyAccess)}
             onClick={() => void handleGenerate()}
           >
             {working
@@ -215,7 +237,7 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
           <button
             type="button"
             className={`${secondaryButton} border-red-400/25 text-red-300 hover:border-red-400/50`}
-            disabled={working || loading || (!token && !hasLegacyAccess)}
+            disabled={working || loading || blocked || (!token && !hasLegacyAccess)}
             onClick={() => void handleRevoke()}
           >
             Revocar acceso
@@ -227,6 +249,10 @@ function SavedOverlayActions({ runId, overlayId }: SavedOverlayActionsProps) {
           deshabilita el acceso sin eliminar el diseño.
         </p>
       </div>
+
+      <SaveReviewNotice review={review} onCheck={() => void check()}>
+        Este es el estado actual del enlace. Revisalo antes de repetir la operación.
+      </SaveReviewNotice>
 
       {error && (
         <p

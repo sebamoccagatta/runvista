@@ -4,7 +4,12 @@ import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
-import { RATE_LIMITED_MESSAGE, RunApiError, readErrorCode } from '../api/runs.api';
+import {
+  RATE_LIMITED_MESSAGE,
+  RunApiError,
+  getRejectedWriteMessage,
+  readErrorCode,
+} from '../api/runs.api';
 
 export const POKEMON_STATUSES = ['TEAM', 'BOX', 'FAINTED'] as const;
 
@@ -238,6 +243,12 @@ export async function moveRunPokemon(
 }
 
 export function getPokemonErrorMessage(error: unknown): string {
+  const rejected = getRejectedWriteMessage(error);
+
+  if (rejected) {
+    return rejected;
+  }
+
   if (error instanceof RunApiError) {
     if (error.status === 401) {
       return 'Tu sesión expiró. Iniciá sesión nuevamente.';

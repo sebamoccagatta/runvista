@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { BADGE_REGION_NAMES, type BadgeRegion } from '@runvista/pokemon/badges';
-import { Card } from '@runvista/ui';
+import { Card, Icon } from '@runvista/ui';
 
-import { RunApiError } from '../api/runs.api';
+import { RunApiError, getRejectedWriteMessage, isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
 import { secondaryButton } from '../types';
 
 import { getRunBadges, setRunBadge, type RunBadge, type RunBadgesState } from './badges.api';
@@ -22,6 +24,8 @@ interface RunBadgesPanelProps {
    * así que el mensaje de "sin juego" cambia para no pedirle algo que no puede hacer.
    */
   isOwner?: boolean;
+  /** Acceso a la configuración, junto al aviso de que falta elegir el juego. */
+  configureLink?: ReactNode;
   /**
    * Sube cuando otra persona cambió las medallas. Cada cambio vuelve a pedir el estado,
    * en silencio: no muestra "Cargando" ni reemplaza lo que ya se ve por un error.
@@ -64,6 +68,7 @@ export function RunBadgesPanel({
   runId,
   highestTeamLevel = null,
   isOwner = true,
+  configureLink,
   refreshKey = 0,
 }: RunBadgesPanelProps) {
   const [loadState, setLoadState] = useState<LoadState>('loading');
@@ -71,6 +76,12 @@ export function RunBadgesPanel({
   const [retryCount, setRetryCount] = useState(0);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+
+  const { review, check, clear, blocked } = useSaveReview(async () => {
+    setState(await getRunBadges(runId));
+
+    return true;
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -100,7 +111,7 @@ export function RunBadgesPanel({
   }, [runId, retryCount, refreshKey]);
 
   async function toggle(badge: RunBadge) {
-    if (pending.has(badge.key) || !state?.configured) return;
+    if (pending.has(badge.key) || blocked || !state?.configured) return;
 
     const next = !badge.obtained;
 
@@ -117,6 +128,7 @@ export function RunBadgesPanel({
     );
     setPending((current) => new Set(current).add(badge.key));
     setError(null);
+    clear();
 
     try {
       const result = await setRunBadge(runId, badge.key, next);
@@ -134,6 +146,12 @@ export function RunBadgesPanel({
           : current,
       );
     } catch (cause) {
+      if (isWriteOutcomeUnknown(cause)) {
+        // Ni la marca nueva ni la anterior son seguras: manda lo que responda la API.
+        await check();
+        return;
+      }
+
       setState((current) =>
         current?.configured
           ? {
@@ -148,7 +166,8 @@ export function RunBadgesPanel({
       setError(
         cause instanceof RunApiError && cause.status === 401
           ? 'Tu sesión venció. Iniciá sesión nuevamente.'
-          : 'No pudimos guardar la medalla. Intentá nuevamente.',
+          : (getRejectedWriteMessage(cause) ??
+              'No pudimos guardar la medalla. Intentá nuevamente.'),
       );
     } finally {
       setPending((current) => {
@@ -160,155 +179,196 @@ export function RunBadgesPanel({
   }
 
   const badges = state?.configured ? state.badges : [];
+  const obtainedCount = badges.filter((badge) => badge.obtained).length;
   const nextBadge = badges.find((badge) => !badge.obtained);
   const regionCount = groupByRegion(badges).length;
   const league = state?.configured ? (state.league ?? null) : null;
 
   return (
-    <section aria-labelledby="badges-heading">
-      <Card className="p-6 sm:p-8">
-        <div className="mb-6">
-          <h3 id="badges-heading" className="text-xl font-bold">
-            Medallas
-          </h3>
+    <div className="space-y-5">
+      <section aria-labelledby="badges-heading">
+        <Card className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 id="badges-heading" className="font-display text-xl font-semibold">
+              Medallas
+            </h2>
 
-          <p className="mt-2 text-sm text-text-secondary">
-            Marcá las medallas que consigas. Cada una muestra el tope de nivel de su líder.
-          </p>
-        </div>
-
-        {loadState === 'loading' && (
-          <p role="status" className="text-sm text-text-secondary">
-            Cargando medallas...
-          </p>
-        )}
-
-        {loadState === 'guest' && (
-          <p className="text-sm text-text-secondary">
-            Necesitás iniciar sesión para ver las medallas.
-          </p>
-        )}
-
-        {loadState === 'error' && (
-          <div className="space-y-4">
-            <p role="alert" className="text-sm text-red-300">
-              No pudimos cargar las medallas.
-            </p>
-
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => {
-                setLoadState('loading');
-                setRetryCount((count) => count + 1);
-              }}
-            >
-              Reintentar
-            </button>
+            {loadState === 'ready' && badges.length > 0 && (
+              <p className="text-sm font-semibold text-brand tabular-nums">
+                {obtainedCount} de {badges.length}
+              </p>
+            )}
           </div>
-        )}
 
-        {loadState === 'ready' && state && !state.configured && (
-          <p className="text-sm text-text-secondary">
-            {isOwner
-              ? 'Elegí el juego de la partida en la configuración para seguir sus medallas.'
-              : 'El dueño de la partida todavía no eligió el juego, así que no hay medallas para marcar.'}
-          </p>
-        )}
-
-        {loadState === 'ready' && state?.configured && badges.length === 0 && (
-          <p className="text-sm text-text-secondary">
-            Este juego todavía no tiene medallas cargadas.
-          </p>
-        )}
-
-        {loadState === 'ready' && state?.configured && badges.length > 0 && (
-          <div className="space-y-5">
-            <p className="text-sm text-text-secondary">
-              {nextBadge
-                ? `Próximo tope: Nv. ${nextBadge.levelCap} (líder ${nextBadge.leader}).`
-                : 'Todas las medallas de este juego están marcadas.'}
-            </p>
-
-            {nextBadge && isTeamOverCap(highestTeamLevel, nextBadge.levelCap) && (
-              <p role="status" className="text-sm font-semibold text-amber-300">
-                Tu equipo llega al Nv. {highestTeamLevel}, por encima del tope de {nextBadge.leader}{' '}
-                (Nv. {nextBadge.levelCap}).
+          <div className="mt-2 space-y-4">
+            {loadState === 'loading' && (
+              <p role="status" className="text-sm text-text-secondary">
+                Cargando medallas...
               </p>
             )}
 
-            {groupByRegion(badges).map((group) => (
-              <div key={group.region} className="space-y-3">
-                {/* Solo hace falta el título cuando el juego tiene más de una región. */}
-                {regionCount > 1 && (
-                  <h4 className="text-sm font-semibold text-text-secondary">{group.label}</h4>
+            {loadState === 'guest' && (
+              <p className="text-sm text-text-secondary">
+                Necesitás iniciar sesión para ver las medallas.
+              </p>
+            )}
+
+            {loadState === 'error' && (
+              <>
+                <p role="alert" className="text-sm text-danger">
+                  No pudimos cargar las medallas.
+                </p>
+
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => {
+                    setLoadState('loading');
+                    setRetryCount((count) => count + 1);
+                  }}
+                >
+                  Reintentar
+                </button>
+              </>
+            )}
+
+            {loadState === 'ready' && state && !state.configured && (
+              <>
+                <p className="text-sm text-text-secondary">
+                  {isOwner
+                    ? 'Elegí el juego de la partida en la configuración para seguir sus medallas.'
+                    : 'El dueño de la partida todavía no eligió el juego, así que no hay medallas para marcar.'}
+                </p>
+                {isOwner && configureLink}
+              </>
+            )}
+
+            {loadState === 'ready' && state?.configured && badges.length === 0 && (
+              <p className="text-sm text-text-secondary">
+                Este juego todavía no tiene medallas cargadas.
+              </p>
+            )}
+
+            {loadState === 'ready' && badges.length > 0 && (
+              <>
+                <div className="text-sm leading-6 text-text-secondary">
+                  <p>
+                    {nextBadge
+                      ? `Próximo tope: Nv. ${nextBadge.levelCap} (líder ${nextBadge.leader}).`
+                      : 'Todas las medallas de este juego están marcadas.'}
+                  </p>
+                  <p>Tocá una medalla para marcarla o desmarcarla.</p>
+                </div>
+
+                {nextBadge && isTeamOverCap(highestTeamLevel, nextBadge.levelCap) && (
+                  <p role="status" className="text-sm font-semibold text-brand">
+                    Tu equipo llega al Nv. {highestTeamLevel}, por encima del tope de{' '}
+                    {nextBadge.leader} (Nv. {nextBadge.levelCap}).
+                  </p>
                 )}
 
-                <ul className="grid grid-cols-4 gap-3 sm:grid-cols-8">
-                  {group.badges.map((badge) => (
-                    <li key={badge.key}>
-                      <button
-                        type="button"
-                        aria-pressed={badge.obtained}
-                        aria-label={describeBadge(badge)}
-                        title={describeBadge(badge)}
-                        disabled={pending.has(badge.key)}
-                        onClick={() => void toggle(badge)}
-                        className="flex w-full flex-col items-center gap-2 rounded-xl border border-white/10 bg-surface-raised p-3 transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-                      >
-                        <BadgeIcon
-                          colors={badge.colors}
-                          imageUrl={badge.imageUrl}
-                          obtained={badge.obtained}
-                          className="h-12 w-12"
-                        />
+                {groupByRegion(badges).map((group) => (
+                  <div key={group.region}>
+                    {/* Solo hace falta el título cuando el juego tiene más de una región. */}
+                    {regionCount > 1 && (
+                      <h3 className="mb-2 text-sm font-semibold text-text-secondary">
+                        {group.label}
+                      </h3>
+                    )}
 
-                        <span className="text-xs font-semibold tabular-nums text-text-secondary">
-                          Nv. {badge.levelCap}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                    <ul className="badge-route">
+                      {group.badges.map((badge) => (
+                        <li key={badge.key}>
+                          <button
+                            type="button"
+                            aria-pressed={badge.obtained}
+                            aria-label={describeBadge(badge)}
+                            title={describeBadge(badge)}
+                            disabled={pending.has(badge.key) || blocked}
+                            onClick={() => void toggle(badge)}
+                            className="group flex h-full w-full flex-col items-center rounded-xl px-1 py-3 text-center transition-colors hover:bg-surface-raised disabled:opacity-60"
+                          >
+                            <span
+                              className={`relative flex size-16 items-center justify-center rounded-full border-2 bg-surface-raised transition-colors ${
+                                badge.obtained
+                                  ? 'border-brand'
+                                  : 'border-dashed border-subtle group-hover:border-accent'
+                              }`}
+                            >
+                              <BadgeIcon
+                                colors={badge.colors}
+                                imageUrl={badge.imageUrl}
+                                obtained={badge.obtained}
+                                className="size-10"
+                              />
+                              {badge.obtained && (
+                                <span className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full border-2 border-surface bg-brand text-on-brand">
+                                  <Icon name="check" className="size-3.5 [stroke-width:3]" />
+                                </span>
+                              )}
+                            </span>
 
-            {league && league.length > 0 && (
-              <section aria-labelledby="league-heading" className="space-y-3">
-                <h4 id="league-heading" className="text-sm font-semibold text-text-secondary">
-                  Liga Pokémon
-                </h4>
-
-                <ul className="divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-surface-raised">
-                  {league.map((member) => (
-                    <li
-                      key={member.name}
-                      className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm"
-                    >
-                      <span className={member.role === 'champion' ? 'font-semibold' : undefined}>
-                        {member.name}
-                        {member.role === 'champion' && (
-                          <span className="ml-2 text-xs text-accent">Campeón</span>
-                        )}
-                      </span>
-
-                      <span className="tabular-nums text-text-secondary">
-                        Nv. {member.levelCap}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                            <span className="mt-2 text-xs leading-4 font-semibold text-text-primary">
+                              {badge.name}
+                            </span>
+                            <span className="mt-0.5 text-xs text-text-secondary">
+                              {badge.leader}
+                            </span>
+                            <span className="text-xs text-text-secondary tabular-nums">
+                              Nv. {badge.levelCap}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </>
             )}
-          </div>
-        )}
 
-        {error && (
-          <p role="alert" className="mt-4 text-sm text-red-300">
-            {error}
-          </p>
-        )}
-      </Card>
-    </section>
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+
+            <SaveReviewNotice review={review} onCheck={() => void check()}>
+              Las medallas de arriba son las que figuran guardadas ahora. Revisalas antes de volver
+              a marcar.
+            </SaveReviewNotice>
+          </div>
+        </Card>
+      </section>
+
+      {loadState === 'ready' && league && league.length > 0 && (
+        <section aria-labelledby="league-heading">
+          <Card className="p-5 sm:p-6">
+            <h2 id="league-heading" className="font-display text-xl font-semibold">
+              Liga Pokémon
+            </h2>
+
+            <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-5">
+              {league.map((member) => (
+                <li
+                  key={member.name}
+                  className="flex items-center justify-between gap-4 border-t border-border py-3 text-sm xl:block"
+                >
+                  <span className="font-semibold">
+                    {member.name}
+                    {member.role === 'champion' && (
+                      <span className="ml-2 text-xs text-accent">Campeón</span>
+                    )}
+                  </span>
+
+                  <span className="block text-text-secondary tabular-nums">
+                    Nv. {member.levelCap}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
+    </div>
   );
 }

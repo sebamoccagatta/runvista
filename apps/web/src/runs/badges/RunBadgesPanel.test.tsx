@@ -75,7 +75,7 @@ describe('RunBadgesPanel', () => {
     expect(await screen.findByText('Este juego todavía no tiene medallas cargadas.')).toBeTruthy();
   });
 
-  it('shows each badge with its level cap, named only for screen readers', async () => {
+  it('shows each badge with its level cap, with its name and leader', async () => {
     render(<RunBadgesPanel runId={runId} />);
 
     const button = await screen.findByRole('button', {
@@ -117,12 +117,55 @@ describe('RunBadgesPanel', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('reads the saved badges again when the result is unknown, without resending', async () => {
+    vi.mocked(setRunBadge).mockRejectedValue(
+      new RunApiError('Unknown', 500, 'WRITE_OUTCOME_UNKNOWN'),
+    );
+    vi.mocked(getRunBadges)
+      .mockResolvedValueOnce(configured([badge()]))
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(configured([badge({ obtained: true })]));
+
+    render(<RunBadgesPanel runId={runId} />);
+
+    const button = await screen.findByRole('button', { name: /Medalla Roca/ });
+
+    fireEvent.click(button);
+
+    // Sin poder consultar, no se puede repetir.
+    const recheck = await screen.findByRole('button', { name: 'Volver a consultar' });
+    expect(button).toHaveProperty('disabled', true);
+
+    fireEvent.click(recheck);
+
+    expect(await screen.findByText(/son las que figuran guardadas ahora/)).toBeTruthy();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button).toHaveProperty('disabled', false);
+    expect(setRunBadge).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['DATABASE_BUSY', /base de datos está ocupada y no se guardó nada/],
+    ['WRITES_PAUSED', /cambios están pausados temporalmente y no se guardó nada/],
+  ])('explains %s and reverts the badge', async (code, message) => {
+    vi.mocked(setRunBadge).mockRejectedValue(new RunApiError('Unavailable', 503, code));
+
+    render(<RunBadgesPanel runId={runId} />);
+
+    const button = await screen.findByRole('button', { name: /Medalla Roca/ });
+
+    fireEvent.click(button);
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('does not title the group when the game has a single region', async () => {
     render(<RunBadgesPanel runId={runId} />);
 
     await screen.findByRole('button', { name: /Medalla Roca/ });
 
-    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
   });
 
   it('groups the badges by region, in order, when the game has two', async () => {
@@ -137,7 +180,7 @@ describe('RunBadgesPanel', () => {
 
     await screen.findByRole('button', { name: /Medalla Céfiro/ });
 
-    const titles = screen.getAllByRole('heading', { level: 4 }).map((item) => item.textContent);
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((item) => item.textContent);
 
     expect(titles).toEqual(['Johto', 'Kanto']);
   });

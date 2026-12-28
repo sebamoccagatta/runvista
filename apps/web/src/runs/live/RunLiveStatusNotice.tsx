@@ -33,7 +33,7 @@ export function RunLiveStatusNotice({
       role="status"
       aria-label="Sincronización de la partida"
       tabIndex={-1}
-      className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center outline-none sm:justify-end"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 md:bottom-4 flex justify-center outline-none sm:justify-end"
     >
       {status === 'connected' && <span className="sr-only">Sincronización activa.</span>}
 

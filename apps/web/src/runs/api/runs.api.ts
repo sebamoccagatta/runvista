@@ -155,6 +155,21 @@ export function isWriteOutcomeUnknown(error: unknown): boolean {
   return error instanceof RunApiError && error.code === 'WRITE_OUTCOME_UNKNOWN';
 }
 
+/** Mensaje de los rechazos que garantizan que no se guardó nada; `null` para cualquier otro error. */
+export function getRejectedWriteMessage(error: unknown): string | null {
+  if (error instanceof RunApiError) {
+    if (error.code === 'DATABASE_BUSY') {
+      return 'La base de datos está ocupada y no se guardó nada. Esperá un momento e intentá nuevamente.';
+    }
+
+    if (error.code === 'WRITES_PAUSED') {
+      return 'Los cambios están pausados temporalmente y no se guardó nada. Intentá más tarde.';
+    }
+  }
+
+  return null;
+}
+
 export function getRunErrorMessage(
   error: unknown,
   action: 'load' | 'create' | 'update' | 'delete',
@@ -164,12 +179,10 @@ export function getRunErrorMessage(
       return 'No pudimos confirmar si el cambio se guardó. Revisá tu biblioteca antes de volver a intentarlo.';
     }
 
-    if (error.code === 'DATABASE_BUSY') {
-      return 'La base de datos está ocupada y no se guardó nada. Esperá un momento e intentá nuevamente.';
-    }
+    const rejected = getRejectedWriteMessage(error);
 
-    if (error.code === 'WRITES_PAUSED') {
-      return 'Los cambios están pausados temporalmente y no se guardó nada. Intentá más tarde.';
+    if (rejected) {
+      return rejected;
     }
 
     if (error.status === 401) {

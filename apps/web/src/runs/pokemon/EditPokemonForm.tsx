@@ -12,6 +12,10 @@ import {
   type RunPokemon,
   type UpdatePokemonInput,
 } from './pokemon.api';
+import { isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
+import { primaryButton, secondaryButton } from '../types';
 import { PokemonSpeciesSelect } from './PokemonSpeciesSelect';
 import { PokemonVarietySelect } from './PokemonVarietySelect';
 
@@ -20,6 +24,8 @@ interface EditPokemonFormProps {
   onUpdated: (pokemon: RunPokemon) => void;
   onCancel: () => void;
   embedded?: boolean;
+  /** Vuelve a pedir los Pokémon; al terminar, `pokemon` trae lo guardado. */
+  onRequery?: () => Promise<boolean>;
 }
 
 export function EditPokemonForm({
@@ -27,6 +33,7 @@ export function EditPokemonForm({
   onUpdated,
   onCancel,
   embedded = false,
+  onRequery = async () => false,
 }: EditPokemonFormProps) {
   const [nickname, setNickname] = useState(pokemon.nickname ?? '');
 
@@ -45,6 +52,7 @@ export function EditPokemonForm({
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const { review, check, clear, blocked } = useSaveReview(onRequery);
 
   const species = getPokemonSpecies(pokemon.speciesId);
 
@@ -92,7 +100,13 @@ export function EditPokemonForm({
     heldItemChanged;
 
   const canSubmit =
-    validSpecies && validNickname && validLevel && validVariety && hasChanges && !saving;
+    validSpecies &&
+    validNickname &&
+    validLevel &&
+    validVariety &&
+    hasChanges &&
+    !saving &&
+    !blocked;
 
   function handleSpeciesChange(speciesId: number | null) {
     setNextSpeciesId(speciesId);
@@ -121,13 +135,18 @@ export function EditPokemonForm({
 
     setSaving(true);
     setError(null);
+    clear();
 
     try {
       const updated = await updateRunPokemon(pokemon.runId, pokemon.id, changes);
 
       onUpdated(updated);
     } catch (cause) {
-      setError(getPokemonErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getPokemonErrorMessage(cause));
+      }
     } finally {
       setSaving(false);
     }
@@ -245,27 +264,24 @@ export function EditPokemonForm({
       {error && (
         <p
           role="alert"
-          className="rounded-lg border border-brand/30 bg-brand/10 p-3 text-xs text-brand"
+          className="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger"
         >
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-white/10 pt-4">
-        <button
-          type="button"
-          disabled={saving}
-          onClick={onCancel}
-          className="min-h-10 rounded-lg border border-white/10 px-4 text-xs font-semibold text-text-secondary hover:bg-white/5 disabled:opacity-50"
-        >
+      <SaveReviewNotice review={review} onCheck={() => void check()}>
+        {hasChanges
+          ? 'El Pokémon todavía no muestra todos los cambios. Conservamos lo que escribiste: si querés, podés guardarlo otra vez.'
+          : 'El Pokémon ya muestra esos datos: no hace falta guardarlos otra vez.'}
+      </SaveReviewNotice>
+
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+        <button type="button" disabled={saving} onClick={onCancel} className={secondaryButton}>
           Cancelar
         </button>
 
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="min-h-10 rounded-lg bg-brand px-4 text-xs font-bold text-white hover:bg-brand-hover disabled:opacity-50"
-        >
+        <button type="submit" disabled={!canSubmit} className={primaryButton}>
           {saving ? 'Guardando...' : 'Guardar cambios'}
         </button>
       </div>

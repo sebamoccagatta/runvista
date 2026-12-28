@@ -10,6 +10,8 @@ import { listRunPokemon, type RunPokemon } from './pokemon.api';
 
 import { RunPokemonPanel } from './RunPokemonPanel';
 
+vi.mock('./TeamPublicationStatus', () => ({ TeamPublicationStatus: () => null }));
+
 vi.mock('./pokemon.api', () => ({
   listRunPokemon: vi.fn(),
   moveRunPokemon: vi.fn(),
@@ -48,7 +50,7 @@ describe('RunPokemonPanel sprites', () => {
   it('shows artwork for a team Pokemon', async () => {
     vi.mocked(listRunPokemon).mockResolvedValue([pikachu]);
 
-    render(<RunPokemonPanel runId={runId} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} />);
 
     const image = await screen.findByRole('img', {
       name: 'Pikachu',
@@ -68,7 +70,7 @@ describe('RunPokemonPanel sprites', () => {
       },
     ]);
 
-    render(<RunPokemonPanel runId={runId} />);
+    render(<RunPokemonPanel tab="team" onTabChange={vi.fn()} runId={runId} />);
 
     const image = await screen.findByRole('img', {
       name: 'Pikachu shiny',
@@ -88,11 +90,9 @@ describe('RunPokemonPanel sprites', () => {
       },
     ]);
 
-    render(<RunPokemonPanel runId={runId} />);
+    render(<RunPokemonPanel tab="cemetery" onTabChange={vi.fn()} runId={runId} />);
 
-    const fainted = await screen.findByRole('region', {
-      name: 'Bajas Pokémon',
-    });
+    const fainted = await screen.findByRole('tabpanel', { name: /^Cementerio/ });
 
     expect(within(fainted).getByText('Baja')).toBeDefined();
 

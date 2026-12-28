@@ -29,6 +29,10 @@ import { OverlayCanvas } from '../runs/overlays/OverlayCanvas';
 
 import { OverlayStyleControls, type StyleGroup } from '../runs/overlays/OverlayStyleControls';
 
+import { isWriteOutcomeUnknown } from '../runs/api/runs.api';
+import { SaveReviewNotice } from '../runs/components/SaveReviewNotice';
+import { useSaveReview } from '../runs/components/use-save-review';
+
 import { inputStyles, primaryButton, secondaryButton } from '../runs/types';
 
 import { OverlayAccessActions } from '../runs/overlays/OverlayAccessActions';
@@ -56,10 +60,20 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const busy = saving || deleting;
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  // El diseño en edición no se toca: solo se actualiza la lista de diseños guardados.
+  const { review, check, clear, blocked } = useSaveReview(async () => {
+    if (runId) {
+      setOverlays(await listRunOverlays(runId));
+    }
+
+    return true;
+  });
+
+  const busy = saving || deleting || blocked;
 
   useEffect(() => {
     if (!runId) {
@@ -239,6 +253,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
     setSaving(true);
     setError(null);
     setMessage(null);
+    clear();
 
     try {
       const saved = currentId
@@ -262,7 +277,11 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
       setDirty(false);
       setMessage('Diseño guardado correctamente.');
     } catch (cause) {
-      setError(getOverlayErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getOverlayErrorMessage(cause));
+      }
     } finally {
       setSaving(false);
     }
@@ -289,6 +308,7 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
     setDeleteError(null);
     setError(null);
     setMessage(null);
+    clear();
 
     try {
       await deleteRunOverlay(runId, target.id);
@@ -303,7 +323,12 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
       setDeleteTarget(null);
       setMessage('Diseño eliminado correctamente. Su enlace de OBS ya no está disponible.');
     } catch (cause) {
-      setDeleteError(getOverlayErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        setDeleteTarget(null);
+        await check();
+      } else {
+        setDeleteError(getOverlayErrorMessage(cause));
+      }
     } finally {
       setDeleting(false);
     }
@@ -402,6 +427,11 @@ function RunOverlayEditor({ runId }: { runId: string | undefined }) {
               Eliminar diseño
             </button>
           </section>
+
+          <SaveReviewNotice review={review} onCheck={() => void check()}>
+            Ya actualizamos la lista de diseños: revisala antes de repetirlo. Lo que estabas
+            editando sigue en pantalla.
+          </SaveReviewNotice>
 
           {error && (
             <p

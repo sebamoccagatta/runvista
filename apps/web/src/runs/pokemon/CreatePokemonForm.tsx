@@ -8,6 +8,10 @@ import {
   type PokemonStatus,
   type RunPokemon,
 } from './pokemon.api';
+import { isWriteOutcomeUnknown } from '../api/runs.api';
+import { SaveReviewNotice } from '../components/SaveReviewNotice';
+import { useSaveReview } from '../components/use-save-review';
+import { primaryButton, secondaryButton } from '../types';
 import { PokemonSpeciesSelect } from './PokemonSpeciesSelect';
 import { HeldItemSelect } from './HeldItemSelect';
 import { PokeBallSelect } from './PokeBallSelect';
@@ -17,6 +21,10 @@ interface CreatePokemonFormProps {
   runId: string;
   onCreated: (pokemon: RunPokemon) => void;
   occupiedSlots?: readonly number[];
+  /** Vuelve a pedir los Pokémon de la partida. Sin ella no se puede repetir un alta sin confirmar. */
+  onRequery?: () => Promise<boolean>;
+  /** Deja ver la lista sin perder lo escrito. */
+  onShowList?: () => void;
 }
 
 const STATUS_OPTIONS: {
@@ -25,7 +33,7 @@ const STATUS_OPTIONS: {
 }[] = [
   { value: 'TEAM', label: 'Equipo' },
   { value: 'BOX', label: 'Caja' },
-  { value: 'FAINTED', label: 'Bajas' },
+  { value: 'FAINTED', label: 'Cementerio' },
 ];
 
 const TEAM_SLOTS = [1, 2, 3, 4, 5, 6] as const;
@@ -34,6 +42,8 @@ export function CreatePokemonForm({
   runId,
   onCreated,
   occupiedSlots = [],
+  onRequery = async () => false,
+  onShowList,
 }: CreatePokemonFormProps) {
   const [speciesId, setSpeciesId] = useState<number | null>(null);
   const [pokemonId, setPokemonId] = useState<number | null>(null);
@@ -46,6 +56,7 @@ export function CreatePokemonForm({
   const [teamSlot, setTeamSlot] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { review, check, clear, blocked } = useSaveReview(onRequery);
 
   const parsedLevel = level.trim() === '' ? null : Number(level);
 
@@ -61,7 +72,13 @@ export function CreatePokemonForm({
     pokemonId === null || (speciesId !== null && isPokemonVarietyForSpecies(speciesId, pokemonId));
 
   const canSubmit =
-    speciesId !== null && validLevel && validNickname && validSlot && validVariety && !saving;
+    speciesId !== null &&
+    validLevel &&
+    validNickname &&
+    validSlot &&
+    validVariety &&
+    !saving &&
+    !blocked;
 
   function resetForm() {
     setSpeciesId(null);
@@ -74,6 +91,7 @@ export function CreatePokemonForm({
     setStatus('BOX');
     setTeamSlot(null);
     setError(null);
+    clear();
   }
 
   function changeSpecies(nextSpeciesId: number | null) {
@@ -97,6 +115,7 @@ export function CreatePokemonForm({
 
     setSaving(true);
     setError(null);
+    clear();
 
     try {
       const pokemon = await createRunPokemon(runId, {
@@ -114,23 +133,18 @@ export function CreatePokemonForm({
       resetForm();
       onCreated(pokemon);
     } catch (cause) {
-      setError(getPokemonErrorMessage(cause));
+      if (isWriteOutcomeUnknown(cause)) {
+        await check();
+      } else {
+        setError(getPokemonErrorMessage(cause));
+      }
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="space-y-5 rounded-card border border-white/10 bg-surface p-5 sm:p-6"
-    >
-      <div className="space-y-1">
-        <h2 className="text-lg font-bold text-text-primary">Registrar Pokémon</h2>
-
-        <p className="text-sm text-text-secondary">Agregá un Pokémon a esta partida.</p>
-      </div>
-
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-5">
       <fieldset disabled={saving} className="space-y-5">
         <PokemonSpeciesSelect value={speciesId} onChange={changeSpecies} disabled={saving} />
 
@@ -280,29 +294,37 @@ export function CreatePokemonForm({
       </fieldset>
 
       {error && (
-        <div
+        <p
           role="alert"
-          className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3 text-sm text-brand"
+          className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
         >
           {error}
-        </div>
+        </p>
       )}
+
+      <SaveReviewNotice review={review} onCheck={() => void check()}>
+        <p>
+          Ya actualizamos la lista. Buscalo en el equipo, la caja y el cementerio: si lo registrás
+          otra vez, puede quedar duplicado. Conservamos lo que escribiste.
+        </p>
+        {onShowList && (
+          <button type="button" className={`${secondaryButton} mt-3`} onClick={onShowList}>
+            Ver la lista
+          </button>
+        )}
+      </SaveReviewNotice>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || blocked}
           onClick={resetForm}
-          className="min-h-12 rounded-xl border border-white/10 px-5 text-sm font-semibold text-text-secondary hover:bg-white/5 disabled:opacity-50"
+          className={secondaryButton}
         >
           Limpiar
         </button>
 
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="min-h-12 rounded-xl bg-brand px-6 text-sm font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
-        >
+        <button type="submit" disabled={!canSubmit} className={primaryButton}>
           {saving ? 'Guardando...' : 'Registrar Pokémon'}
         </button>
       </div>

@@ -1,7 +1,7 @@
 import { apiUrl } from '../../config/api-url';
 import { isPokemonGameId } from '@runvista/pokemon';
 
-import { RunApiError } from '../api/runs.api';
+import { RunApiError, readErrorCode } from '../api/runs.api';
 
 export const CHALLENGE_TYPES = ['NORMAL', 'NUZLOCKE', 'RANDOMLOCKE', 'CUSTOM'] as const;
 
@@ -64,7 +64,11 @@ async function request(runId: string, options: RequestInit): Promise<RunConfigur
   });
 
   if (!response.ok) {
-    throw new RunApiError(`La API respondió con HTTP ${response.status}`, response.status);
+    throw new RunApiError(
+      `La API respondió con HTTP ${response.status}`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   const payload: unknown = await response.json();
