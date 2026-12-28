@@ -418,6 +418,99 @@ describe('salir de la sección con una escritura en curso', () => {
     expect(await screen.findByText(/Ya actualizamos la lista/)).toBeDefined();
   });
 
+  it('keeps the list out of reach after leaving again with a failed check', async () => {
+    server.write.answer = 'ok';
+    const release = holdWrite();
+
+    open('/pokemon');
+    await moveToBox();
+    await visit('Progreso');
+    await visit('Pokémon');
+    await mover();
+    server.unreachable = /\/pokemon$/;
+    await release();
+    await find('Volver a consultar');
+
+    await visit('Progreso');
+    await visit('Pokémon');
+    await find('Reintentar');
+    expect(screen.queryByRole('combobox', { name: 'Mover Chispa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registrar Pokémon' })).toBeNull();
+
+    server.unreachable = null;
+    fireEvent.click(button('Reintentar'));
+    expect(await screen.findByRole('tab', { name: 'Caja 1' })).toBeDefined();
+    expect(server.writes).toHaveLength(1);
+  });
+
+  it('keeps the publication blocked after leaving again with a failed check', async () => {
+    server.write.answer = 'ok';
+    const release = holdWrite();
+
+    open('/pokemon');
+    await screen.findByText(/Última publicación/);
+    fireEvent.click(button('Publicar ahora'));
+    await visit('Progreso');
+    await visit('Pokémon');
+    expect((await find('Publicar ahora')).disabled).toBe(true);
+    await screen.findByText(/Última publicación/);
+    server.unreachable = /\/publication$/;
+    await release();
+    await find('Volver a consultar');
+
+    await visit('Progreso');
+    await visit('Pokémon');
+    await screen.findByText(/No pudimos consultar la última publicación/);
+    expect((await find('Publicar ahora')).disabled).toBe(true);
+
+    server.unreachable = null;
+    fireEvent.click(await find('Volver a consultar'));
+    await waitFor(() => expect(button('Publicar ahora').disabled).toBe(false));
+    expect(server.writes).toHaveLength(1);
+  });
+
+  it('keeps the publication blocked after leaving while the check is under way', async () => {
+    server.write.answer = 'ok';
+    const release = holdWrite();
+
+    open('/pokemon');
+    await screen.findByText(/Última publicación/);
+    fireEvent.click(button('Publicar ahora'));
+    await visit('Progreso');
+    await visit('Pokémon');
+    await screen.findByText(/Última publicación/);
+
+    // La reconsulta queda en el aire hasta que la prueba la haga fallar.
+    let failCheck: (error: Error) => void = () => {};
+    const check = new Promise<Response>((_resolve, reject) => {
+      failCheck = reject;
+    });
+    const heldFetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('/publication') ? check : transport(input, init),
+    );
+
+    vi.stubGlobal('fetch', heldFetch);
+    await release();
+    expect(heldFetch.mock.calls.map(([input]) => String(input))).toContainEqual(
+      expect.stringMatching(/\/publication$/),
+    );
+    expect(button('Publicar ahora').disabled).toBe(true);
+
+    await visit('Progreso');
+    server.unreachable = /\/publication$/;
+    vi.stubGlobal('fetch', vi.fn(transport));
+    await act(async () => failCheck(new TypeError('Failed to fetch')));
+
+    await visit('Pokémon');
+    await screen.findByText(/No pudimos consultar la última publicación/);
+    expect((await find('Publicar ahora')).disabled).toBe(true);
+
+    server.unreachable = null;
+    fireEvent.click(await find('Volver a consultar'));
+    await waitFor(() => expect(button('Publicar ahora').disabled).toBe(false));
+    expect(server.writes).toHaveLength(1);
+  });
+
   it('does not register twice, nor drags the person back, after leaving with the browser', async () => {
     server.write.answer = 'ok';
     const release = holdWrite();

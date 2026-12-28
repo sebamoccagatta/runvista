@@ -45,6 +45,11 @@ export class UnsettledWrites {
     await Promise.all(this.running.get(resource) ?? []);
   }
 
+  /** Mantiene el bloqueo, aunque se salga de la sección, hasta que `resolve` lo levante. */
+  hold(resource: string): void {
+    this.unknown.add(resource);
+  }
+
   resolve(resource: string): void {
     this.unknown.delete(resource);
   }
@@ -135,7 +140,17 @@ export function useSaveReview(
 
     // Se guardó o se rechazó con certeza: solo faltan los datos posteriores al guardado.
     if (wasRunning && mountedRef.current) {
+      writes.hold(resource);
+
       const updated = await requeryRef.current().catch(() => false);
+
+      if (!mountedRef.current) {
+        return;
+      }
+
+      if (updated) {
+        writes.resolve(resource);
+      }
 
       setReview(updated ? null : 'failed');
     }
