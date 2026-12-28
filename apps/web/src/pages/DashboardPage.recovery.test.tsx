@@ -72,7 +72,9 @@ describe('recovery after an unknown write outcome', () => {
 
     expect(button('Nueva partida').disabled).toBe(true);
     expect(button('Acciones de Pokémon Y').disabled).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('alert'));
+    });
     expect(screen.queryByRole('button', { name: 'Recuperar lo que escribí' })).toBeNull();
     expect(createRun).toHaveBeenCalledOnce();
   });
