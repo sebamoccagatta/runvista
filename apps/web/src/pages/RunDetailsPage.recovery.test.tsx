@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import { createDefaultOverlayLayout } from '../runs/overlays/overlay.api';
+import { closeSession, confirmSessionUser } from '../runs/recovery/pending-creates';
 
 vi.mock('../components/AuthControls', () => ({ AuthControls: () => null }));
 
@@ -136,7 +137,7 @@ function apply(path: string, body: Record<string, unknown>): Response {
   }
 
   if (path.endsWith('/pokemon')) {
-    const created = { ...makePokemon(`nuevo-${server.pokemon.length}`), ...body, teamSlot: null };
+    const created = { ...makePokemon(String(body.id)), ...body, teamSlot: null };
 
     server.pokemon = [...server.pokemon, created];
 
@@ -257,6 +258,8 @@ async function moveToBox() {
 }
 
 beforeEach(() => {
+  closeSession();
+  confirmSessionUser('11111111-1111-4111-8111-111111111111');
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubGlobal('fetch', vi.fn(transport));

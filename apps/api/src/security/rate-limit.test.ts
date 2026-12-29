@@ -284,7 +284,7 @@ describe('default rate limit rules', () => {
       allowedOrigins: ['http://localhost:5173'],
       runs: {
         service: {
-          create: async () => ({ id: 'run-1' }),
+          create: async () => ({ created: true, run: { id: 'run-1' } }),
           list: async () => [],
           getById: async () => null,
           update: async () => null,

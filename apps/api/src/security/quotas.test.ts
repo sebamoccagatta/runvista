@@ -17,12 +17,12 @@ function prismaWith(tx: Record<string, unknown>) {
 
 describe('run quota', () => {
   function runService(owned: number) {
-    const create = vi.fn().mockResolvedValue({ id: runId, ownerId: actorId });
+    const create = vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId }]);
     const participant = vi.fn().mockResolvedValue({});
 
     const service = new RunService(
       prismaWith({
-        run: { count: vi.fn().mockResolvedValue(owned), create },
+        run: { count: vi.fn().mockResolvedValue(owned), createManyAndReturn: create },
         runParticipant: { create: participant },
       }),
     );

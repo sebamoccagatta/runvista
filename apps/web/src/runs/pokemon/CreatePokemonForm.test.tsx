@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { closeSession, confirmSessionUser } from '../recovery/pending-creates';
 import { CreatePokemonForm } from './CreatePokemonForm';
 
 const runId = '550e8400-e29b-41d4-a716-446655440000';
@@ -42,17 +43,17 @@ function selectGreninja() {
 }
 
 function mockSuccess(pokemon: typeof createdPokemon = createdPokemon) {
-  fetchMock.mockResolvedValue(
-    new Response(JSON.stringify({ pokemon }), {
-      status: 201,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    }),
-  );
+  // Como la API: responde con el id que se le propuso.
+  fetchMock.mockImplementation(async (_url: string, options: RequestInit) => {
+    const { id } = JSON.parse(String(options.body)) as { id: string };
+
+    return new Response(JSON.stringify({ pokemon: { ...pokemon, id } }), { status: 201 });
+  });
 }
 
 beforeEach(() => {
+  closeSession();
+  confirmSessionUser('11111111-1111-4111-8111-111111111111');
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -99,7 +100,7 @@ describe('CreatePokemonForm', () => {
     );
 
     await waitFor(() => {
-      expect(onCreated).toHaveBeenCalledWith(createdPokemon);
+      expect(onCreated).toHaveBeenCalledWith({ ...createdPokemon, id: expect.any(String) });
     });
 
     const requestOptions = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
@@ -107,6 +108,7 @@ describe('CreatePokemonForm', () => {
     expect(requestOptions?.method).toBe('POST');
 
     expect(JSON.parse(String(requestOptions?.body))).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
       speciesId: 658,
       nickname: null,
       level: null,
@@ -152,7 +154,7 @@ describe('CreatePokemonForm', () => {
     );
 
     await waitFor(() => {
-      expect(onCreated).toHaveBeenCalledWith(pokemon);
+      expect(onCreated).toHaveBeenCalledWith({ ...pokemon, id: expect.any(String) });
     });
 
     const requestOptions = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
@@ -339,7 +341,7 @@ describe('CreatePokemonForm', () => {
 
     fireEvent.click(recheck);
 
-    expect(await screen.findByText(/puede quedar duplicado/)).toBeDefined();
+    expect(await screen.findByText(/sigue siendo el mismo registro y no se duplica/)).toBeDefined();
     expect(submit).toHaveProperty('disabled', false);
     expect(screen.getByLabelText('Apodo')).toHaveProperty('value', 'Ninja');
     expect(onCreated).not.toHaveBeenCalled();

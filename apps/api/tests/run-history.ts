@@ -110,7 +110,7 @@ function call(
 }
 
 async function newRun() {
-  const run = await runs.create(ownerId, { title: 'History' });
+  const { run } = await runs.create(ownerId, { title: 'History' });
 
   await prisma.runParticipant.create({
     data: { runId: run.id, userId: collaboratorId, role: 'PLAYER' },

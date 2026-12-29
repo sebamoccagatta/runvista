@@ -3,8 +3,13 @@ import { isPokeBallKey } from '@runvista/pokemon/pokeballs';
 import { isPokemonSpeciesId } from '@runvista/pokemon/species';
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
-import { RATE_LIMITED_MESSAGE, RunApiError, getRejectedWriteMessage } from '../api/runs.api';
-import { requestRead, requestWrite } from '../api/transport';
+import {
+  ID_CONFLICT_MESSAGE,
+  RATE_LIMITED_MESSAGE,
+  RunApiError,
+  getRejectedWriteMessage,
+} from '../api/runs.api';
+import { requestCreate, requestRead, requestWrite } from '../api/transport';
 
 export const POKEMON_STATUSES = ['TEAM', 'BOX', 'FAINTED'] as const;
 
@@ -29,6 +34,8 @@ export interface RunPokemon {
 }
 
 export interface CreatePokemonInput {
+  /** Lo elige la web y se conserva en los reintentos. */
+  id: string;
   speciesId: number;
   pokemonId?: number | null;
   nickname?: string | null;
@@ -121,23 +128,27 @@ function getPokemonItemPath(runId: string, pokemonId: string): string {
   return `${getPokemonPath(runId)}/${encodeURIComponent(pokemonId)}`;
 }
 
-/** Pide guardar un Pokémon y comprueba que la respuesta sea de esa partida y de ese Pokémon. */
-async function savePokemon(
+/** Comprueba que la respuesta sea de esa partida y de ese Pokémon. */
+const isAnswerFor =
+  (runId: string, pokemonId: string) =>
+  (data: unknown): data is { pokemon: RunPokemon } =>
+    typeof data === 'object' &&
+    data !== null &&
+    'pokemon' in data &&
+    isRunPokemon(data.pokemon) &&
+    data.pokemon.runId === runId &&
+    data.pokemon.id === pokemonId;
+
+async function patchPokemon(
   runId: string,
+  pokemonId: string,
   path: string,
-  request: { method: 'POST' | 'PATCH'; body: unknown },
-  pokemonId?: string,
+  body: unknown,
 ): Promise<RunPokemon> {
   const { pokemon } = await requestWrite(
     path,
-    request,
-    (data): data is { pokemon: RunPokemon } =>
-      typeof data === 'object' &&
-      data !== null &&
-      'pokemon' in data &&
-      isRunPokemon(data.pokemon) &&
-      data.pokemon.runId === runId &&
-      (pokemonId === undefined || data.pokemon.id === pokemonId),
+    { method: 'PATCH', body },
+    isAnswerFor(runId, pokemonId),
   );
 
   return pokemon;
@@ -160,8 +171,17 @@ export async function listRunPokemon(runId: string, signal?: AbortSignal): Promi
   return response.pokemon;
 }
 
-export function createRunPokemon(runId: string, input: CreatePokemonInput): Promise<RunPokemon> {
-  return savePokemon(runId, getPokemonPath(runId), { method: 'POST', body: input });
+export async function createRunPokemon(
+  runId: string,
+  input: CreatePokemonInput,
+): Promise<{ created: boolean; pokemon: RunPokemon }> {
+  const { created, data } = await requestCreate(
+    getPokemonPath(runId),
+    input,
+    isAnswerFor(runId, input.id),
+  );
+
+  return { created, pokemon: data.pokemon };
 }
 
 export function updateRunPokemon(
@@ -169,12 +189,7 @@ export function updateRunPokemon(
   pokemonId: string,
   input: UpdatePokemonInput,
 ): Promise<RunPokemon> {
-  return savePokemon(
-    runId,
-    getPokemonItemPath(runId, pokemonId),
-    { method: 'PATCH', body: input },
-    pokemonId,
-  );
+  return patchPokemon(runId, pokemonId, getPokemonItemPath(runId, pokemonId), input);
 }
 
 export function moveRunPokemon(
@@ -182,12 +197,7 @@ export function moveRunPokemon(
   pokemonId: string,
   input: MovePokemonInput,
 ): Promise<RunPokemon> {
-  return savePokemon(
-    runId,
-    `${getPokemonItemPath(runId, pokemonId)}/move`,
-    { method: 'PATCH', body: input },
-    pokemonId,
-  );
+  return patchPokemon(runId, pokemonId, `${getPokemonItemPath(runId, pokemonId)}/move`, input);
 }
 
 export function getPokemonErrorMessage(error: unknown): string {
@@ -212,6 +222,10 @@ export function getPokemonErrorMessage(error: unknown): string {
 
     if (error.status === 409 && error.code === 'QUOTA_EXCEEDED') {
       return 'Esta partida llegó al máximo de Pokémon registrados.';
+    }
+
+    if (error.code === 'ID_CONFLICT') {
+      return ID_CONFLICT_MESSAGE;
     }
 
     if (error.status === 409) {

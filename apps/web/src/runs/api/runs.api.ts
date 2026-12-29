@@ -5,12 +5,21 @@ import {
   type RunStatus,
   type UpdateRunInput,
 } from '../types';
-import { RunApiError, requestRead, requestWrite, requestWriteWithoutBody } from './transport';
+import {
+  RunApiError,
+  requestCreate,
+  requestRead,
+  requestWrite,
+  requestWriteWithoutBody,
+} from './transport';
 
 export { RunApiError, isWriteOutcomeUnknown, readErrorCode } from './transport';
 
 export const RATE_LIMITED_MESSAGE =
   'Hiciste demasiadas solicitudes seguidas. Esperá un momento e intentá nuevamente.';
+
+/** El próximo intento usa otro id: alcanza con volver a enviar. */
+export const ID_CONFLICT_MESSAGE = 'No se guardó nada. Volvé a enviarlo.';
 
 function isRunStatus(value: unknown): value is RunStatus {
   return RUN_STATUSES.some((status) => status === value);
@@ -57,8 +66,14 @@ export async function getRun(id: string, signal?: AbortSignal): Promise<Run> {
   return data;
 }
 
-export function createRun(input: CreateRunInput): Promise<Run> {
-  return requestWrite('/api/runs', { method: 'POST', body: input }, isRun);
+export async function createRun(input: CreateRunInput): Promise<{ created: boolean; run: Run }> {
+  const { created, data } = await requestCreate(
+    '/api/runs',
+    input,
+    (value): value is Run => isRun(value) && value.id === input.id,
+  );
+
+  return { created, run: data };
 }
 
 export function updateRun(id: string, input: UpdateRunInput): Promise<Run> {
@@ -113,6 +128,10 @@ export function getRunErrorMessage(
 
     if (error.status === 409 && error.code === 'QUOTA_EXCEEDED') {
       return 'Llegaste al máximo de partidas. Eliminá alguna para crear otra.';
+    }
+
+    if (error.code === 'ID_CONFLICT') {
+      return ID_CONFLICT_MESSAGE;
     }
 
     if (error.status === 429) {

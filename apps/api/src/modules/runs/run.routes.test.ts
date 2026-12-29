@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { IdConflictError } from './id-conflict.js';
 import { createRunRoutes } from './run.routes.js';
 
 const actorId = '550e8400-e29b-41d4-a716-446655440000';
@@ -9,9 +10,8 @@ const runId = '660e8400-e29b-41d4-a716-446655440000';
 function createTestApp(authenticated = true) {
   const service = {
     create: vi.fn().mockResolvedValue({
-      id: runId,
-      title: 'Pokémon Y',
-      status: 'DRAFT',
+      created: true,
+      run: { id: runId, title: 'Pokémon Y', status: 'DRAFT' },
     }),
     list: vi.fn().mockResolvedValue([]),
     getById: vi.fn().mockResolvedValue(null),
@@ -61,6 +61,41 @@ describe('Run routes', () => {
     expect(service.create).toHaveBeenCalledWith(actorId, {
       title: 'Pokémon Y',
     });
+
+    await app.close();
+  });
+
+  it('answers 200 with the current run when the id already exists', async () => {
+    const { app, service } = createTestApp();
+    const run = { id: runId, title: 'Renombrada', status: 'ACTIVE' };
+
+    service.create.mockResolvedValue({ created: false, run });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/runs',
+      payload: { id: runId, title: 'Pokémon Y' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(run);
+
+    await app.close();
+  });
+
+  it('answers 409 without details when the id is taken elsewhere', async () => {
+    const { app, service } = createTestApp();
+
+    service.create.mockRejectedValue(new IdConflictError());
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/runs',
+      payload: { id: runId, title: 'Pokémon Y' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: 'ID_CONFLICT' });
 
     await app.close();
   });

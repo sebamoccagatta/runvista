@@ -90,6 +90,7 @@ describe('Run Pokemon API', () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { pokemon }));
 
     const input = {
+      id: pokemonId,
       speciesId: 658,
       nickname: 'Ninja',
       level: 42,
@@ -99,7 +100,7 @@ describe('Run Pokemon API', () => {
 
     const result = await createRunPokemon(runId, input);
 
-    expect(result).toEqual(pokemon);
+    expect(result).toEqual({ created: true, pokemon });
 
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/runs/${runId}/pokemon`,
@@ -184,7 +185,7 @@ describe('Run Pokemon API', () => {
       }),
     );
 
-    await expect(createRunPokemon(runId, { speciesId: 658 })).rejects.toMatchObject({
+    await expect(createRunPokemon(runId, { id: pokemonId, speciesId: 658 })).rejects.toMatchObject({
       code: 'WRITE_OUTCOME_UNKNOWN',
     });
   });

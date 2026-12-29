@@ -24,6 +24,8 @@ export function getRunRole(run: Pick<Run, 'role'>): RunRole {
 }
 
 export interface CreateRunInput {
+  /** Lo elige la web y se conserva en los reintentos. */
+  id: string;
   title: string;
   description: string | null;
 }

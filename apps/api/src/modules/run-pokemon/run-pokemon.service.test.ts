@@ -157,6 +157,7 @@ describe('RunPokemonService', () => {
 
       expect(result).toEqual({
         found: true,
+        created: true,
         pokemon,
       });
     });

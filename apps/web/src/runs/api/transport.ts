@@ -118,13 +118,10 @@ async function sendWrite(path: string, { method, body }: WriteRequest): Promise<
   return response;
 }
 
-/** Escritura que responde con un cuerpo. Sin uno que `isValid` acepte, no hay confirmación. */
-export async function requestWrite<T>(
-  path: string,
-  request: WriteRequest,
+async function readConfirmation<T>(
+  response: Response,
   isValid: (data: unknown) => data is T,
 ): Promise<T> {
-  const response = await sendWrite(path, request);
   let data: unknown;
 
   try {
@@ -138,6 +135,29 @@ export async function requestWrite<T>(
   }
 
   return data;
+}
+
+/** Escritura que responde con un cuerpo. Sin uno que `isValid` acepte, no hay confirmación. */
+export async function requestWrite<T>(
+  path: string,
+  request: WriteRequest,
+  isValid: (data: unknown) => data is T,
+): Promise<T> {
+  return readConfirmation(await sendWrite(path, request), isValid);
+}
+
+/**
+ * Alta con un id propuesto por la web. `created` es falso si la entidad ya existía: la API la
+ * devuelve como está ahora, que puede no ser como se pidió (ADR 0012).
+ */
+export async function requestCreate<T>(
+  path: string,
+  body: { id: string },
+  isValid: (data: unknown) => data is T,
+): Promise<{ created: boolean; data: T }> {
+  const response = await sendWrite(path, { method: 'POST', body });
+
+  return { created: response.status === 201, data: await readConfirmation(response, isValid) };
 }
 
 /** Escritura que la API confirma con un `204`. Otro éxito no lo respondió ella. */

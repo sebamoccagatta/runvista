@@ -123,7 +123,7 @@ export interface WriteOptions {
 
 /**
  * Transacción corta de escritura, en `ReadCommitted` y con los tiempos de T-12. No reintenta: las
- * escrituras no son idempotentes, así que decide quien llamó.
+ * escrituras no son idempotentes, salvo las altas con id (ADR 0012), así que decide quien llamó.
  *
  * `work` usa solo `tx` y no llama a servicios externos ni emite avisos: eso va después de que
  * esta función resuelve, cuando el cambio ya está confirmado.

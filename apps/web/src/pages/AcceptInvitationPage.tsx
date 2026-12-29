@@ -239,13 +239,30 @@ export function AcceptInvitationPage() {
             <h1 className="text-2xl font-bold">No pudimos confirmar si te uniste</h1>
 
             <p className="mt-4 max-w-md text-sm leading-6 text-text-secondary">
-              La invitación ya no está disponible: puede que se haya aceptado. Buscá la partida
-              entre las tuyas antes de pedir un enlace nuevo.
+              La invitación ya no está disponible: puede que se haya aceptado. Si la usaste vos y
+              conservás el acceso, volver a aceptarla te lleva a la partida.
             </p>
 
-            <Link to="/app" className={`${secondaryButton} mt-7`}>
-              Ir a mis partidas
-            </Link>
+            {problem && (
+              <p role="alert" className="mt-5 text-sm text-danger">
+                {problem}
+              </p>
+            )}
+
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                className={primaryButton}
+                disabled={accepting || blocked}
+                onClick={() => void handleAccept()}
+              >
+                {accepting ? 'Aceptando...' : 'Volver a aceptar'}
+              </button>
+
+              <Link to="/app" className={secondaryButton}>
+                Ir a mis partidas
+              </Link>
+            </div>
           </>
         )}
 

@@ -65,7 +65,7 @@ export function assertRunIsOpen(run: LockedRun): void {
  *
  * Nunca afloja un límite más estricto de la base o del rol (`0` significa que no hay).
  */
-async function limitStatements(
+export async function limitStatements(
   tx: WriteTransaction,
   limitMs: number,
   ceilingMs?: number,

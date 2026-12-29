@@ -199,6 +199,18 @@ describe('AcceptInvitationPage', () => {
     expect(await screen.findByText('No pudimos confirmar si te uniste')).toBeTruthy();
     expect(screen.queryByText(/No pudimos aceptar/)).toBeNull();
     expect(acceptInvitation).toHaveBeenCalledTimes(1);
+
+    // Repetirla es seguro: la API reconoce a quien ya la usó. Un rechazo no saca de la duda.
+    vi.mocked(acceptInvitation).mockRejectedValueOnce(
+      new RunApiError('Busy', 503, 'DATABASE_BUSY'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a aceptar' }));
+    expect(await screen.findByText(/La base de datos está ocupada/)).toBeTruthy();
+
+    vi.mocked(acceptInvitation).mockResolvedValue({ runId });
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a aceptar' }));
+    await waitFor(() => expect(screen.queryByText('No pudimos confirmar si te uniste')).toBeNull());
+    expect(acceptInvitation).toHaveBeenCalledTimes(3);
   });
 
   it('cannot be accepted again until the invitation is checked', async () => {

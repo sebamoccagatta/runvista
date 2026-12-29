@@ -30,6 +30,7 @@ function createTestApp() {
     }),
     create: vi.fn().mockResolvedValue({
       found: true,
+      created: true,
       pokemon,
     }),
     update: vi.fn().mockResolvedValue({

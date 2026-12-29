@@ -6,9 +6,12 @@ export interface RunDraft {
   status: RunStatus;
 }
 
-/** Escritura que terminó con `WRITE_OUTCOME_UNKNOWN`. Vive solo en memoria. */
+/**
+ * Escritura que terminó con `WRITE_OUTCOME_UNKNOWN`. Lo escrito vive solo en memoria: de un alta
+ * recuperada al recargar queda el id, sin `values`.
+ */
 export type UnconfirmedWrite =
-  | { type: 'create'; values: RunDraft; knownRunIds: readonly string[] }
+  | { type: 'create'; id: string; values: RunDraft | null }
   | { type: 'edit'; values: RunDraft; run: Run }
   | { type: 'delete'; run: Run };
 
@@ -18,14 +21,14 @@ export const RUN_LIST_LIMIT = 50;
 /**
  * Lo que muestra la biblioteca después de consultarla de nuevo.
  * - `applied`: la partida, identificada por su id, ya está como se pedía.
- * - `possible-match`: hay una partida nueva con ese contenido. No prueba que sea la de este intento.
+ * - `exists`: el alta existe. Se muestra como está ahora, que puede no ser como se la pidió.
  * - `not-visible`: no está a la vista. No prueba que haya fallado: decide la persona.
  * - `run-missing`: la partida que se editaba ya no está.
  * - `unlisted`: la lista llegó a su límite y la partida no entra en ella.
  */
 export type WriteReview =
   | { result: 'applied'; run: Run | null }
-  | { result: 'possible-match'; run: Run }
+  | { result: 'exists'; run: Run; differs: boolean }
   | { result: 'not-visible'; run: Run | null }
   | { result: 'run-missing' }
   | { result: 'unlisted' };
@@ -36,24 +39,27 @@ export function canRecover(write: UnconfirmedWrite, review: WriteReview | null):
     write.type !== 'delete' &&
     review !== null &&
     review.result !== 'applied' &&
+    review.result !== 'exists' &&
     review.result !== 'run-missing'
   );
 }
 
-export function reviewUnconfirmedWrite(write: UnconfirmedWrite, runs: readonly Run[]): WriteReview {
-  if (write.type === 'create') {
-    // Sin id ni idempotencia, el contenido nunca confirma una creación: otra pudo hacer lo mismo.
-    const match = runs.find(
-      (run) =>
-        !write.knownRunIds.includes(run.id) &&
-        run.role !== 'COLLABORATOR' &&
-        run.title === write.values.title &&
-        run.description === write.values.description,
-    );
-
-    return match ? { result: 'possible-match', run: match } : { result: 'not-visible', run: null };
+/** Un alta se busca por su id, con una consulta propia: la lista tiene un tope. */
+export function reviewCreate(values: RunDraft | null, run: Run | null): WriteReview {
+  if (!run) {
+    return { result: 'not-visible', run: null };
   }
 
+  const differs =
+    values !== null && (run.title !== values.title || run.description !== values.description);
+
+  return { result: 'exists', run, differs };
+}
+
+export function reviewUnconfirmedWrite(
+  write: Exclude<UnconfirmedWrite, { type: 'create' }>,
+  runs: readonly Run[],
+): WriteReview {
   const current = runs.find((run) => run.id === write.run.id);
 
   if (!current) {

@@ -31,7 +31,7 @@ async function main() {
 
     console.log('✓ Dos usuarios creados');
 
-    const run = await service.create(owner.id, {
+    const { run } = await service.create(owner.id, {
       title: 'Pokémon Y Randomlocke',
       description: 'Prueba de permisos',
     });
