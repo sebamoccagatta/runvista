@@ -31,6 +31,8 @@ interface CreatePokemonFormProps {
   onExisting?: (pokemon: RunPokemon) => void;
   onExistingResolved?: () => void;
   onEditExisting?: () => void;
+  /** El alta sin confirmar que se retoma al abrirlo. Sin ella, es una nueva. */
+  resumedId?: string | null;
   /** Con el diálogo cerrado, los avisos los muestra la sección. */
   open?: boolean;
   occupiedSlots?: readonly number[];
@@ -75,6 +77,7 @@ export function CreatePokemonForm({
   onExisting = () => {},
   onExistingResolved = () => {},
   onEditExisting = () => {},
+  resumedId = null,
   open = true,
   occupiedSlots = [],
   onRequery = async () => false,
@@ -98,6 +101,10 @@ export function CreatePokemonForm({
 
   const scope = useMemo(() => ({ kind: 'pokemon' as const, runId }), [runId]);
   const pendingId = usePendingCreate(scope);
+  const [sentId, setSentId] = useState<string | null>(null);
+  // Se repite el id que se está retomando o el que ya envió este formulario. Uno que apareció
+  // después es de otra intención.
+  const retryId = pendingId === resumedId || pendingId === sentId ? pendingId : null;
 
   // Antes de pintar: el diálogo no puede cerrarse ni un instante después de empezar a guardar.
   useLayoutEffect(() => {
@@ -178,7 +185,16 @@ export function CreatePokemonForm({
 
     try {
       const { created, pokemon } = await track(
-        sendCreate(scope, pendingId, (id) => createRunPokemon(runId, { id, ...draft }), isMounted),
+        sendCreate(
+          scope,
+          retryId,
+          (id) => {
+            setSentId(id);
+
+            return createRunPokemon(runId, { id, ...draft });
+          },
+          isMounted,
+        ),
       );
 
       // Lo escrito se conserva: puede no coincidir con el que ya existía.
@@ -381,11 +397,11 @@ export function CreatePokemonForm({
           />
         )}
 
-        {open && pendingId !== null && !existing && !saving && !blocked && (
+        {open && retryId !== null && !existing && !saving && !blocked && (
           <PendingRegistrationNotice
             detail="Puede que no se haya guardado, pero no podemos asegurarlo. Si lo enviás desde acá, sigue siendo el mismo registro y no se duplica."
             onCheck={() => void check()}
-            onDiscard={() => forgetPendingCreate(pendingId)}
+            onDiscard={() => forgetPendingCreate(retryId)}
           >
             {onShowList && (
               <button type="button" className={secondaryButton} onClick={onShowList}>

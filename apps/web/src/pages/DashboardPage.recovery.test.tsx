@@ -14,7 +14,7 @@ import {
   RunApiError,
   updateRun,
 } from '../runs/api/runs.api';
-import { closeSession } from '../runs/recovery/pending-creates';
+import { closeSession, confirmSessionUser } from '../runs/recovery/pending-creates';
 import type { Run } from '../runs/types';
 import { DashboardPage } from './DashboardPage';
 
@@ -70,6 +70,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   window.localStorage.clear();
   closeSession();
+  confirmSessionUser(run.ownerId);
   vi.mocked(getRun).mockRejectedValue(new RunApiError('HTTP 404', 404, 'RUN_NOT_FOUND'));
   vi.mocked(listRuns).mockResolvedValue([run]);
 });

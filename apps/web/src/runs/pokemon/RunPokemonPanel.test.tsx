@@ -15,6 +15,7 @@ import {
 } from './pokemon.api';
 
 import { RunApiError } from '../api/runs.api';
+import { confirmSessionUser } from '../recovery/pending-creates';
 import type { PokemonTab } from './pokemon-tabs';
 import { RunPokemonPanel } from './RunPokemonPanel';
 
@@ -60,6 +61,7 @@ vi.mock('./CreatePokemonForm', () => ({
 }));
 
 beforeEach(() => {
+  confirmSessionUser('11111111-1111-4111-8111-111111111111');
   vi.mocked(listRunPokemon).mockReset();
   vi.mocked(moveRunPokemon).mockReset();
 

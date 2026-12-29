@@ -69,6 +69,11 @@ export class RunService {
       const owned = await tx.run.count({ where: { ownerId: actorId } });
 
       if (owned >= QUOTAS.runsPerUser) {
+        // El último lugar pudo ocuparlo este mismo id, confirmado después de buscarlo.
+        const existing = id !== undefined && (await findExisting());
+
+        if (existing) return existing;
+
         throw new QuotaExceededError('RUNS', QUOTAS.runsPerUser);
       }
 

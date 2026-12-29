@@ -43,6 +43,7 @@ import {
   forgetPendingCreate,
   RUN_SCOPE,
   usePendingCreate,
+  useSessionConfirmed,
 } from '../runs/recovery/pending-creates';
 import { sendCreate } from '../runs/recovery/send-create';
 
@@ -94,6 +95,7 @@ export function DashboardPage() {
 
   // El alta sin confirmar de quien tiene la sesión, aunque venga de antes de recargar.
   const pendingRunId = usePendingCreate(RUN_SCOPE);
+  const sessionConfirmed = useSessionConfirmed();
 
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [query, setQuery] = useState('');
@@ -176,7 +178,7 @@ export function DashboardPage() {
     loadState === 'ready' && !busy && !formMode && !unconfirmed && pendingRunId !== null;
   const writesBlocked = busy || recovering || (unconfirmed !== null && review === null);
   // Una intención a la vez: la que quedó sin confirmar se retoma o se descarta.
-  const createBlocked = writesBlocked || pendingRunId !== null;
+  const createBlocked = writesBlocked || pendingRunId !== null || !sessionConfirmed;
 
   const recoverPendingRun = useEffectEvent(() => {
     if (pendingRunId !== null) {

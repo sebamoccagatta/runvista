@@ -23,7 +23,11 @@ import { TeamPublicationStatus } from './TeamPublicationStatus';
 import { isWriteOutcomeUnknown } from '../api/runs.api';
 import { SaveReviewNotice } from '../components/SaveReviewNotice';
 import { useSaveReview } from '../components/use-save-review';
-import { forgetPendingCreate, usePendingCreate } from '../recovery/pending-creates';
+import {
+  forgetPendingCreate,
+  usePendingCreate,
+  useSessionConfirmed,
+} from '../recovery/pending-creates';
 import { SectionHeader } from '../studio/StudioSection';
 import { primaryButton, secondaryButton } from '../types';
 
@@ -280,6 +284,9 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
   // que revisar: el resultado lo va a decir la respuesta.
   const scope = useMemo(() => ({ kind: 'pokemon' as const, runId }), [runId]);
   const pendingId = usePendingCreate(scope);
+  const sessionConfirmed = useSessionConfirmed();
+  // El alta que se ofrecía al abrir el registro: solo esa se retoma. `null` si es una nueva.
+  const [resumedId, setResumedId] = useState<string | null>(null);
   const [existing, setExisting] = useState<RunPokemon | null>(null);
   const confirmed = creating ? undefined : pokemon.find((item) => item.id === pendingId);
 
@@ -297,6 +304,11 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
 
   /** Cómo está ahora: pudo cambiar mientras el aviso sigue a la vista. */
   const currentExisting = existing && (pokemon.find((item) => item.id === existing.id) ?? existing);
+
+  function openRegistration() {
+    setResumedId(pendingId);
+    setRegistering(true);
+  }
 
   function handleCreated(created: RunPokemon) {
     // Cambiar de pestaña traería de vuelta a quien ya se fue a otra sección.
@@ -406,8 +418,8 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
             <button
               type="button"
               className={primaryButton}
-              disabled={moveReview.blocked}
-              onClick={() => setRegistering(true)}
+              disabled={moveReview.blocked || !sessionConfirmed}
+              onClick={openRegistration}
             >
               <Icon name="plus" className="size-4" /> Registrar Pokémon
             </button>
@@ -504,11 +516,7 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
               onCheck={() => void moveReview.check()}
               onDiscard={() => forgetPendingCreate(pendingId)}
             >
-              <button
-                type="button"
-                className={secondaryButton}
-                onClick={() => setRegistering(true)}
-              >
+              <button type="button" className={secondaryButton} onClick={openRegistration}>
                 Volver a cargarlo
               </button>
             </PendingRegistrationNotice>
@@ -570,6 +578,7 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
               runId={runId}
               occupiedSlots={occupiedSlots}
               open={registering}
+              resumedId={resumedId}
               onCreated={handleCreated}
               existing={currentExisting}
               onExisting={handleExisting}

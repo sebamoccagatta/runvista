@@ -12,8 +12,8 @@ interface PendingCreate {
   id: string;
   /** La partida del Pokémon; `null` si el alta es de una partida. */
   runId: string | null;
-  /** `null` si se envió antes de saber quién es: vive en memoria hasta que se sepa. */
-  userId: string | null;
+  /** Quién la envió. Sin una sesión confirmada no se envía ninguna. */
+  userId: string;
 }
 
 export interface PendingScope {
@@ -28,7 +28,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const listeners = new Set<() => void>();
 
-/** Lo que no se puede guardar: sin usuario confirmado o sin almacenamiento disponible. */
+/** Solo se usa si el almacenamiento no está disponible. */
 let memory: PendingCreate[] = [];
 let sessionUserId: string | null = null;
 
@@ -66,16 +66,14 @@ function readAll(): PendingCreate[] {
 }
 
 function replaceAll(records: PendingCreate[]): void {
-  const storable = records.filter((record) => record.userId !== null);
-
-  memory = records.filter((record) => record.userId === null);
+  memory = [];
 
   try {
     // Primero se borra: si después no se puede guardar, no queda una versión anterior.
     window.sessionStorage.removeItem(STORAGE_KEY);
 
-    if (storable.length > 0) {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(storable));
+    if (records.length > 0) {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(records));
     }
   } catch {
     memory = records;
@@ -87,17 +85,22 @@ function replaceAll(records: PendingCreate[]): void {
 /** El id de la última alta sin confirmar, solo si es de quien tiene la sesión. */
 export function findPendingCreate({ kind, runId }: PendingScope): string | null {
   const record = readAll().findLast(
-    (item) =>
-      item.kind === kind &&
-      item.runId === runId &&
-      (item.userId === null || item.userId === sessionUserId),
+    (item) => item.kind === kind && item.runId === runId && item.userId === sessionUserId,
   );
 
   return record?.id ?? null;
 }
 
-/** Hay que llamarla antes de enviar: si la página se recarga después, el id ya está anotado. */
+/**
+ * Hay que llamarla antes de enviar: si la página se recarga después, el id ya está anotado.
+ * Falla si no se sabe quién es: podría haber otra pendiente sin reconocer, y no habría a quién
+ * atribuirle esta.
+ */
 export function rememberPendingCreate({ kind, runId }: PendingScope, id: string): void {
+  if (sessionUserId === null) {
+    throw new Error('The session is not confirmed');
+  }
+
   replaceAll([
     ...readAll().filter((item) => item.id !== id),
     { kind, id, runId, userId: sessionUserId },
@@ -108,15 +111,26 @@ export function forgetPendingCreate(id: string): void {
   replaceAll(readAll().filter((item) => item.id !== id));
 }
 
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+
+  return () => listeners.delete(listener);
+}
+
 export function usePendingCreate(scope: PendingScope): string | null {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     () => findPendingCreate(scope),
     () => null,
+  );
+}
+
+/** Hasta que la API confirme quién es no se empieza un alta: puede haber una anterior pendiente. */
+export function useSessionConfirmed(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => sessionUserId !== null,
+    () => false,
   );
 }
 
@@ -124,11 +138,7 @@ export function usePendingCreate(scope: PendingScope): string | null {
 export function confirmSessionUser(userId: string): void {
   sessionUserId = userId;
 
-  replaceAll(
-    readAll()
-      .map((item) => ({ ...item, userId: item.userId ?? userId }))
-      .filter((item) => item.userId === userId),
-  );
+  replaceAll(readAll().filter((item) => item.userId === userId));
 }
 
 /** No hay sesión o no se pudo comprobar: las altas se conservan, pero no se ofrecen. */

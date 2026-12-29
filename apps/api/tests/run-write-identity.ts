@@ -355,6 +355,49 @@ async function runsWithId() {
     },
   );
 
+  await check('Run: the last place taken by the same id is not a quota error', async () => {
+    const id = randomUUID();
+    await prisma.run.createMany({
+      data: Array.from({ length: QUOTAS.runsPerUser - 1 }, () => ({ ownerId, title: 'x' })),
+    });
+
+    // Las consultas son reales: solo se demora la cuenta de la segunda solicitud, que ya buscó el id.
+    let searched!: () => void;
+    let resume!: () => void;
+    const hasSearched = new Promise<void>((resolve) => (searched = resolve));
+    const canCount = new Promise<void>((resolve) => (resume = resolve));
+    const paused = prisma.$extends({
+      query: {
+        run: {
+          async count({ args, query }) {
+            searched();
+            await canCount;
+            return query(args);
+          },
+        },
+      },
+    });
+    const slow = apiOn(paused as unknown as DatabaseClient);
+
+    try {
+      const second = createRun({ id, title: 'Otra' }, slow);
+      await hasSearched;
+      const first = await createRun({ id, title: 'Una' });
+      resume();
+
+      assert.equal(first.statusCode, 201);
+      assert.equal((await second).statusCode, 200, (await second).body);
+      assert.deepEqual((await second).json(), first.json());
+
+      const other = await createRun({ id: randomUUID(), title: 'x' });
+      assert.equal(other.json().error, 'QUOTA_EXCEEDED');
+      assert.equal(await prisma.run.count({ where: { ownerId } }), QUOTAS.runsPerUser);
+    } finally {
+      resume();
+      await slow.close();
+    }
+  });
+
   await check('Run: finished is returned as it is; deleted is created again', async () => {
     const id = randomUUID();
     await createRun({ id, title: 'Una' });

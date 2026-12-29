@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { createRun, deleteRun, listRuns, RunApiError, updateRun } from '../runs/api/runs.api';
+import { confirmSessionUser } from '../runs/recovery/pending-creates';
 import type { Run } from '../runs/types';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { DashboardPage } from './DashboardPage';
@@ -56,6 +57,7 @@ function choose(action: 'Editar' | 'Eliminar') {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  confirmSessionUser('11111111-1111-4111-8111-111111111111');
   vi.mocked(listRuns).mockResolvedValue([run]);
 });
 

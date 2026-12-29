@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { closeSession } from '../recovery/pending-creates';
+import { closeSession, confirmSessionUser } from '../recovery/pending-creates';
 import { CreatePokemonForm } from './CreatePokemonForm';
 
 const runId = '550e8400-e29b-41d4-a716-446655440000';
@@ -53,6 +53,7 @@ function mockSuccess(pokemon: typeof createdPokemon = createdPokemon) {
 
 beforeEach(() => {
   closeSession();
+  confirmSessionUser('11111111-1111-4111-8111-111111111111');
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });

@@ -120,13 +120,29 @@ describe('pending creates', () => {
     expect(stored()).toBeNull();
   });
 
-  it('keeps in memory what was sent before knowing who it is, and stores it afterwards', () => {
-    rememberPendingCreate(RUN_SCOPE, id);
-    expect(stored()).toBeNull();
-    expect(findPendingCreate(RUN_SCOPE)).toBe(id);
+  it('sends nothing without knowing who it is, so nobody inherits it', async () => {
+    const send = vi.fn();
+
+    await expect(sendCreate(RUN_SCOPE, null, send)).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
 
     confirmSessionUser(ana);
-    expect(JSON.parse(stored()!)).toEqual([record]);
+    expect(findPendingCreate(RUN_SCOPE)).toBeNull();
+  });
+
+  it('without storage, does not offer it to another person either', () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    confirmSessionUser(ana);
+    rememberPendingCreate(RUN_SCOPE, id);
+
+    loseSessionUser();
+    expect(findPendingCreate(RUN_SCOPE)).toBeNull();
+    confirmSessionUser(beto);
+    expect(findPendingCreate(RUN_SCOPE)).toBeNull();
+    confirmSessionUser(ana);
+    expect(findPendingCreate(RUN_SCOPE)).toBeNull();
   });
 });
 

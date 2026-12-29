@@ -31,7 +31,7 @@ Reproducido con PostgreSQL real, con el `COMMIT` retenido en un proxy de red:
 
 - **Un `200` confirma que existe, no que conserve los datos originales.** Pudo editarse, moverse o finalizarse desde entonces.
 - **Permisos vigentes, siempre antes de responder.** Para una partida, el actor tiene que ser el dueño: ser colaborador no alcanza. Para un Pokémon se usa `writeToRun`, así que quien perdió el acceso recibe `404` aunque lo haya creado.
-- **El id se busca antes de la cuota**: lo que ya existe no ocupa otro lugar.
+- **El id se busca antes de la cuota**: lo que ya existe no ocupa otro lugar. En las partidas, que no tienen candado, se vuelve a buscar antes de rechazar por cuota: el último lugar pudo ocuparlo ese mismo id.
 - **Se distingue el id ocupado de la posición ocupada** por el índice que informa PostgreSQL, no por el estado pedido.
 - **Sin `id`, todo sigue como antes**, y P-3 también.
 - La pausa y la partida finalizada rechazan el reintento de un Pokémon como cualquier escritura. La consulta sigue disponible.
@@ -50,8 +50,9 @@ Aceptar otra vez una invitación responde `200` con la partida si la usó **la m
 
 - **Un UUID por intención de alta.** Se conserva en los reintentos, aunque se cambie lo escrito; una intención nueva usa otro. Hay una intención pendiente a la vez: una partida, y un Pokémon por partida.
 - **Se anota en `sessionStorage` antes de enviar**, y solo tipo, id, id de la partida e id del usuario. Nunca lo escrito, credenciales, invitaciones ni enlaces.
-- **No se ofrece nada hasta confirmar la sesión.** Lo de otra persona se borra sin mostrarlo. Una sesión vencida lo conserva; cerrar sesión lo borra. Un registro inválido se descarta.
-- **Sin almacenamiento, o antes de saber quién es, vive en memoria.** En ese caso una recarga lo pierde.
+- **Hasta confirmar la sesión no se ofrece nada ni se empieza un alta.** Podría haber una anterior sin reconocer, y no se sabría a quién atribuir la nueva. La navegación y las lecturas siguen disponibles. Lo de otra persona se borra sin mostrarlo. Una sesión vencida lo conserva; cerrar sesión lo borra. Un registro inválido se descarta.
+- **Sin almacenamiento, vive en memoria**, también a nombre de quien la envió. En ese caso una recarga lo pierde.
+- **Un formulario nuevo no toma el id de otra alta.** Solo se repite el de la que se estaba retomando al abrirlo o el que ese formulario ya envió.
 - **Nunca se reenvía solo.** Al recargar únicamente se consulta: la partida por `GET /api/runs/:id`, porque la lista tiene un tope de 50, y el Pokémon en la lista completa.
 - **El registro se borra** con `201`, `200` o `ID_CONFLICT`, al encontrar el id, al descartarlo o si se rechaza el **primer** intento. Si se confirma cuando la persona ya salió de esa pantalla, queda para que la próxima consulta lo muestre. El rechazo de un **reintento** no lo borra: no dice nada del envío anterior.
 - **Una respuesta tardía solo afecta a su propio id.** No borra ni confirma otra intención, y tampoco lleva a la partida creada a quien ya salió de la biblioteca. Una consulta reemplazada, descartada o de otra sesión se ignora.
@@ -65,7 +66,8 @@ La API nueva tiene que estar **en servicio y verificada antes de publicar la web
 ### Riesgos aceptados
 
 - Otra pestaña o dispositivo no conoce el alta pendiente.
-- Si se cambia de cuenta desde otra pestaña antes de que esta confirme quién es, un alta enviada en ese intervalo se anota a nombre de la cuenta nueva. La consulta por id no le muestra nada ajeno.
+- Si se cambia de cuenta desde otra pestaña, esta no se entera hasta volver a consultar la sesión. Un alta enviada en ese intervalo la guarda la cuenta nueva, pero se anota a nombre de la anterior: el registro se borra al detectar el cambio y nadie lo hereda, así que esa alta deja de reconocerse.
+- Si otra partida ocupa el último lugar mientras la primera solicitud todavía no se confirmó, su repetición puede responder `QUOTA_EXCEEDED`. No guarda nada, y la web conserva la duda hasta reconsultar. El tope de partidas sigue sin ser exacto (H-08).
 - Descartar un alta que todavía está en curso y cargarla de nuevo puede duplicarla.
 - Repetir el alta de algo que se eliminó lo vuelve a crear: no quedan registros de ids eliminados.
 - Crear una invitación, renovar un enlace de OBS o publicar a mano no llevan identidad: repetirlos genera otra invitación, otro enlace u otra versión.

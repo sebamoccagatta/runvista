@@ -7,7 +7,11 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
-import { closeSession, loseSessionUser } from '../runs/recovery/pending-creates';
+import {
+  closeSession,
+  loseSessionUser,
+  rememberPendingCreate,
+} from '../runs/recovery/pending-creates';
 
 /**
  * Altas sin confirmar a través de una recarga, con la sesión real de la web. La API es un transporte
@@ -78,6 +82,8 @@ async function transport(input: RequestInfo | URL, init: RequestInit = {}): Prom
 
   if (server.slow?.test(path)) await new Promise<void>((resolve) => server.held.push(resolve));
 
+  if (server.unreachable?.test(path)) throw new TypeError('Failed to fetch');
+
   if (path === '/api/auth/me') {
     return server.user
       ? json({ user: { id: server.user, displayName: 'Persona' } })
@@ -87,7 +93,6 @@ async function transport(input: RequestInfo | URL, init: RequestInit = {}): Prom
     server.user = null;
     return new Response(null, { status: 204 });
   }
-  if (server.unreachable?.test(path)) throw new TypeError('Failed to fetch');
   if (!server.user) return json({ error: 'UNAUTHORIZED' }, 401);
 
   if (init.method === 'POST') {
@@ -510,43 +515,109 @@ describe('respuestas que llegan tarde', () => {
     expect(button('Acciones de Pokémon Y').disabled).toBe(true);
     expect(JSON.parse(stored()!)).toMatchObject([{ id: server.sent[1]!.body.id }]);
   });
+});
 
-  /** Recarga con un alta pendiente y escribe otra antes de que la API diga quién es. */
-  async function writeBeforeTheSessionIsKnown(answer: 'lost' | 'never') {
+describe('mientras no se sabe quién es', () => {
+  const path = `/app/runs/${runId}/pokemon`;
+
+  /** Recarga con un alta pendiente y la consulta de la sesión sin responder. */
+  function reloadWithoutSession(to: string) {
+    server.held = [];
+    server.slow = /auth\/me/;
+    reload(to);
+  }
+
+  it('does not start another run, and offers the pending one once it is known', async () => {
     server.write = { saved: false, answer: 'never' };
     open('/app');
     await signedIn();
     await submitRun();
-    server.held = [];
+    reloadWithoutSession('/app');
 
-    server.slow = /auth\/me/;
-    reload('/app');
+    // La biblioteca se puede leer y las partidas que ya existen se pueden usar.
     await screen.findByText('Pokémon Y');
-    server.write = { saved: false, answer };
-    await submitRun('Rubí');
-    expect(stored()).not.toContain(server.sent[1]!.body.id);
-  }
+    expect(button('Acciones de Pokémon Y').disabled).toBe(false);
+    expect(button('Nueva partida').disabled).toBe(true);
+    expect(screen.queryByText(/última partida nueva/)).toBeNull();
 
-  it('do not settle an older attempt that appears once the session is known', async () => {
-    await writeBeforeTheSessionIsKnown('never');
     await deliver();
-    await signedIn();
-    await deliver();
-
-    expect(JSON.parse(stored()!)).toMatchObject([{ id: server.sent[0]!.body.id }]);
+    await screen.findByText('Tu última partida nueva todavía no figura.');
+    expect(button('Nueva partida').disabled).toBe(true);
+    expect(server.sent).toHaveLength(1);
   });
 
-  it('do not mix what was written with the id of an older attempt', async () => {
-    await writeBeforeTheSessionIsKnown('lost');
-    await deliver();
+  it('does not register another Pokémon, and offers the pending one once it is known', async () => {
+    server.write = { saved: false, answer: 'never' };
+    open(path);
     await signedIn();
+    fireEvent.click(await find('Registrar Pokémon'));
+    await submitPokemon('Chispa');
+    reloadWithoutSession(path);
 
-    fireEvent.click(await find('Revisar biblioteca'));
-    fireEvent.click(await find('Recuperar lo que escribí'));
-    expect(title().value).toBe('Rubí');
-    await sendRun('Rubí');
+    await screen.findByText('Posición 1');
+    expect(button('Registrar Pokémon').disabled).toBe(true);
+
+    await deliver();
+    await screen.findByText('El último Pokémon que registraste todavía no figura.');
+    expect(button('Registrar Pokémon').disabled).toBe(false);
+    expect(server.sent).toHaveLength(1);
+  });
+
+  it('keeps waiting when the session cannot be checked', async () => {
+    server.unreachable = /auth\/me/;
+    open('/app');
+    await screen.findByText('Pokémon Y');
+    const retry = await find('Reintentar conexión');
+    expect(button('Nueva partida').disabled).toBe(true);
+
+    server.unreachable = null;
+    fireEvent.click(retry);
+    await signedIn();
+    expect(button('Nueva partida').disabled).toBe(false);
+  });
+});
+
+describe('un registro abierto como nuevo', () => {
+  const path = `/app/runs/${runId}/pokemon`;
+  const olderId = '44444444-4444-4444-8444-444444444444';
+
+  it('does not take the id of an attempt that appears later', async () => {
+    open(path);
+    await signedIn();
+    fireEvent.click(await find('Registrar Pokémon'));
+    act(() => rememberPendingCreate({ kind: 'pokemon', runId }, olderId));
+
+    // Sus reintentos conservan el suyo.
+    server.write = { saved: false, answer: 'lost' };
+    await submitPokemon('Chispa');
+    const { id } = server.sent[0]!.body;
+    expect(id).not.toBe(olderId);
+
+    await screen.findByText('El último Pokémon que registraste todavía no figura.');
+    server.write = { saved: true, answer: 'ok' };
+    fireEvent.submit(screen.getByRole('dialog', { hidden: true }).querySelector('form')!);
+    await waitFor(() => expect(server.pokemon).toHaveLength(1));
+    expect(server.sent[1]!.body.id).toBe(id);
+
+    // La anterior sigue pendiente, y se ofrece aparte.
+    await screen.findByText('El último Pokémon que registraste todavía no figura.');
+    expect(JSON.parse(stored()!)).toMatchObject([{ id: olderId }]);
+  });
+
+  it('uses another id after discarding the one it was retrying', async () => {
+    server.write = { saved: false, answer: 'never' };
+    open(path);
+    await signedIn();
+    fireEvent.click(await find('Registrar Pokémon'));
+    await submitPokemon('Chispa');
+    reload(path);
+
+    fireEvent.click(await find('Volver a cargarlo'));
+    const dialog = within(await screen.findByRole('dialog', { hidden: true }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Descartar', hidden: true }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Descartar igual', hidden: true }));
+    await submitPokemon('Rayo');
 
     expect(server.sent[1]!.body.id).not.toBe(server.sent[0]!.body.id);
-    expect(server.sent[2]!.body.id).toBe(server.sent[1]!.body.id);
   });
 });
