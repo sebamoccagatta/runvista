@@ -17,7 +17,7 @@ const createdRun = {
 };
 
 function createRunsDependencies(
-  create: () => Promise<unknown> = async () => createdRun,
+  create: () => Promise<unknown> = async () => ({ created: true, run: createdRun }),
 ): RunRoutesDependencies {
   return {
     resolveActorId: vi.fn().mockResolvedValue(ACTOR_ID),

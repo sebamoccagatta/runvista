@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../app.js';
+import { IdConflictError } from '../runs/id-conflict.js';
 import { TeamSlotOccupiedError } from './run-pokemon.service.js';
 
 const actorId = '550e8400-e29b-41d4-a716-446655440000';
@@ -26,7 +27,7 @@ const apps: ReturnType<typeof buildApp>[] = [];
 function createTestApp(overrides: Record<string, unknown> = {}) {
   const service = {
     list: vi.fn().mockResolvedValue({ found: true, pokemon: [pokemon] }),
-    create: vi.fn().mockResolvedValue({ found: true, pokemon }),
+    create: vi.fn().mockResolvedValue({ found: true, created: true, pokemon }),
     update: vi.fn().mockResolvedValue({ found: true, pokemon }),
     move: vi.fn().mockResolvedValue({ found: true, pokemon }),
     ...overrides,
@@ -61,6 +62,39 @@ describe('automatic team publication from the Pokémon routes', () => {
 
     expect(response.statusCode).toBe(201);
     expect(onTeamMayHaveChanged).toHaveBeenCalledExactlyOnceWith(runId);
+  });
+
+  it('publishes too when the Pokémon already existed: the first answer may have been lost', async () => {
+    const { app, onTeamMayHaveChanged } = createTestApp({
+      create: vi.fn().mockResolvedValue({ found: true, created: false, pokemon }),
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${runId}/pokemon`,
+      headers: { origin },
+      payload: { id: pokemonId, speciesId: 658 },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(onTeamMayHaveChanged).toHaveBeenCalledExactlyOnceWith(runId);
+  });
+
+  it('answers 409 without details, and does not publish, when the id is taken elsewhere', async () => {
+    const { app, onTeamMayHaveChanged } = createTestApp({
+      create: vi.fn().mockRejectedValue(new IdConflictError()),
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${runId}/pokemon`,
+      headers: { origin },
+      payload: { id: pokemonId, speciesId: 658 },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: 'ID_CONFLICT' });
+    expect(onTeamMayHaveChanged).not.toHaveBeenCalled();
   });
 
   it('publishes after a Pokémon is edited', async () => {

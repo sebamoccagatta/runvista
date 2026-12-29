@@ -46,7 +46,7 @@ async function run() {
     ],
   });
 
-  const run = await runs.create(ownerId, { title: 'Collaboration test' });
+  const { run } = await runs.create(ownerId, { title: 'Collaboration test' });
   runIds.push(run.id);
 
   // En esta etapa las invitaciones no existen: el colaborador se registra directamente.
@@ -188,7 +188,7 @@ async function run() {
   });
 
   await check('Access is per run: the collaborator cannot reach another owner run', async () => {
-    const other = await runs.create(ownerId, { title: 'Other run' });
+    const { run: other } = await runs.create(ownerId, { title: 'Other run' });
     runIds.push(other.id);
 
     assert.equal(await runs.getById(collaboratorId, other.id), null);

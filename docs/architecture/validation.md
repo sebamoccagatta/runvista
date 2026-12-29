@@ -43,6 +43,8 @@ Para repetir uno solo sobre una base ya preparada, desde `apps/api`: `pnpm exec 
 
 `tests/run-write-concurrency.ts` prueba el candado por partida. No depende de esperas fijas para ordenar las operaciones: retiene el candado y lanza cada una cuando PostgreSQL muestra que la anterior ya está en la cola. Con la misma base, `pnpm exec tsx scripts/measure-write-timeouts.ts` repite las mediciones del [ADR 0009](../decisions/0009-candado-por-partida.md); tarda un minuto y no es una prueba.
 
+`tests/run-write-identity.ts` reproduce la duplicación de altas (P-3) y prueba la identidad del [ADR 0012](../decisions/0012-identidad-de-escrituras.md). Retiene o corta el `COMMIT` en un proxy de red, y para el reinicio y la pausa levanta la API como proceso.
+
 `tests/mvp-schema.ts` separa cuatro garantías sobre los índices del historial: que existan con sus columnas, que paginar devuelva lo correcto, que PostgreSQL elija un plan razonable con su configuración normal, y que cada índice alcance por sí solo. Esta última desaconseja los otros caminos con `SET LOCAL`, dentro de una transacción que se deshace. Al final elimina cada índice y exige que las dos últimas fallen. Es una corrección de estabilidad de B1.1: antes rechazaba cualquier ordenamiento, y `ANALYZE` estima con una muestra al azar.
 
 `tests/run-history.ts` prueba el historial, la partida finalizada y el límite de frecuencia, con los servicios reales y por HTTP. `node --expose-gc --import tsx scripts/measure-history-growth.ts` repite las mediciones del [ADR 0010](../decisions/0010-historial-y-solo-lectura.md).

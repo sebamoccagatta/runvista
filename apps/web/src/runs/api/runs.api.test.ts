@@ -71,11 +71,12 @@ describe('Runs API', () => {
     fetchMock.mockResolvedValue(jsonResponse(201, run));
 
     const result = await createRun({
+      id: run.id,
       title: 'Pokémon Y',
       description: 'Randomlocke de sexta generación',
     });
 
-    expect(result.id).toBe(run.id);
+    expect(result).toEqual({ created: true, run });
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/runs',
@@ -83,6 +84,7 @@ describe('Runs API', () => {
         method: 'POST',
         credentials: 'include',
         body: JSON.stringify({
+          id: run.id,
           title: 'Pokémon Y',
           description: 'Randomlocke de sexta generación',
         }),
@@ -169,10 +171,21 @@ describe('Runs API', () => {
 
     await expect(
       createRun({
+        id: run.id,
         title: 'Pokémon Y',
         description: null,
       }),
     ).rejects.toMatchObject({ code: 'WRITE_OUTCOME_UNKNOWN' });
+  });
+
+  it('tells a run that already existed from a new one, and only trusts its own id', async () => {
+    const input = { id: run.id, title: 'Otra', description: null };
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, run));
+    await expect(createRun(input)).resolves.toEqual({ created: false, run });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, { ...run, id: run.ownerId }));
+    await expect(createRun(input)).rejects.toMatchObject({ code: 'WRITE_OUTCOME_UNKNOWN' });
   });
 
   it('validates run status values', () => {

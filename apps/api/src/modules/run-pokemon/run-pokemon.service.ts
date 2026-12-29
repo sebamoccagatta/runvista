@@ -4,6 +4,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
 
+import { IdConflictError } from '../runs/id-conflict.js';
 import { requireRunAction } from '../runs/run-access.js';
 import { writeToRun } from '../runs/run-write.js';
 
@@ -51,6 +52,18 @@ function isPrismaError(error: unknown, code: string): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
 }
 
+/** Si lo que se repitió fue el id, y no la posición del equipo. */
+function isIdTaken(error: unknown): boolean {
+  const { meta } = error as {
+    meta?: { driverAdapterError?: { cause?: { constraint?: { index?: string } } } };
+  };
+
+  return (
+    isPrismaError(error, 'P2002') &&
+    meta?.driverAdapterError?.cause?.constraint?.index === 'RunPokemon_pkey'
+  );
+}
+
 export class RunPokemonService {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -73,12 +86,28 @@ export class RunPokemonService {
     };
   }
 
+  /**
+   * Con `id`, repetir el alta devuelve el Pokémon que ya existe, como esté ahora y sin escribir nada
+   * (`created: false`). El candado ordena las repeticiones: la segunda ya ve lo que guardó la primera.
+   */
   async create(actorId: string, runId: string, input: CreateRunPokemonInput) {
     const data = createRunPokemonSchema.parse(input);
     const write = { actorId, runId, action: 'managePokemon' as const };
 
     try {
       const result = await writeToRun(this.prisma, write, async (tx) => {
+        if (data.id !== undefined) {
+          const pokemon = await tx.runPokemon.findFirst({
+            where: { id: data.id, runId },
+            select: pokemonSelect,
+          });
+
+          // Antes que la cuota: un Pokémon que ya existe no ocupa otro lugar.
+          if (pokemon) {
+            return { found: true as const, created: false, pokemon };
+          }
+        }
+
         const existing = await tx.runPokemon.count({ where: { runId } });
 
         if (existing >= QUOTAS.pokemonPerRun) {
@@ -87,6 +116,7 @@ export class RunPokemonService {
 
         const pokemon = await tx.runPokemon.create({
           data: {
+            ...(data.id !== undefined && { id: data.id }),
             runId,
             speciesId: data.speciesId,
             ...(data.pokemonId != null && {
@@ -105,12 +135,18 @@ export class RunPokemonService {
 
         return {
           found: true as const,
+          created: true,
           pokemon,
         };
       });
 
       return result ?? { found: false as const };
     } catch (error) {
+      // En esta partida no estaba: lo ocupa otra.
+      if (isIdTaken(error)) {
+        throw new IdConflictError();
+      }
+
       if (data.status === 'TEAM' && isPrismaError(error, 'P2002')) {
         throw new TeamSlotOccupiedError();
       }

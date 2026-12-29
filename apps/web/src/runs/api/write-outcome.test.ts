@@ -39,7 +39,7 @@ const token = 'a'.repeat(64);
 const fetchMock = vi.fn<typeof fetch>();
 
 const withBody: [string, () => Promise<unknown>][] = [
-  ['createRun', () => createRun({ title: 'A', description: null })],
+  ['createRun', () => createRun({ id, title: 'A', description: null })],
   ['updateRun', () => updateRun(id, { title: 'A' })],
   ['setRunBadge', () => setRunBadge(id, 'kanto-boulder', true)],
   [
@@ -51,7 +51,7 @@ const withBody: [string, () => Promise<unknown>][] = [
   ['generateObsAccess', () => generateObsAccess(id, id)],
   ['createRunOverlay', () => createRunOverlay(id, 'A', createDefaultOverlayLayout())],
   ['updateRunOverlay', () => updateRunOverlay(id, id, { name: 'A' })],
-  ['createRunPokemon', () => createRunPokemon(id, { speciesId: 1 })],
+  ['createRunPokemon', () => createRunPokemon(id, { id, speciesId: 1 })],
   ['updateRunPokemon', () => updateRunPokemon(id, id, { level: 5 })],
   ['moveRunPokemon', () => moveRunPokemon(id, id, { status: 'BOX' })],
   ['publishTeam', () => publishTeam(id)],

@@ -7,6 +7,8 @@ const titleSchema = z.string().trim().min(1).max(150);
 const descriptionSchema = z.string().trim().max(2000).nullable();
 
 export const createRunSchema = z.strictObject({
+  /** Lo elige el cliente para poder repetir el alta sin duplicarla. Sin él, no se reconoce. */
+  id: z.uuid().optional(),
   title: titleSchema,
   description: descriptionSchema.optional(),
 });

@@ -16,23 +16,23 @@ Reúne los problemas conocidos que siguen abiertos, para decidir cuándo resolve
 
 ## Resumen
 
-| ID   | Tema                                              | Severidad         | Confirmación                  | Prioridad |
-| ---- | ------------------------------------------------- | ----------------- | ----------------------------- | --------- |
-| R-2  | El panel web rechaza claves desconocidas          | Media             | Reproducido                   | Media     |
-| R-3  | Consultas colgadas frenan la recuperación         | Baja              | Reproducido                   | Baja      |
-| R-4  | Conflictos en el `COMMIT` sin reintento inmediato | Informativa       | Reproducido                   | Baja      |
-| O-1  | Refresco fallido después de reconectar            | Baja              | Reproducido                   | Media     |
-| O-2  | Conexión muerta detectada tarde                   | Baja              | Por lectura                   | Baja      |
-| O-4  | Falta avisar que los datos pueden estar viejos    | Informativa       | Reproducido                   | Baja      |
-| O-6  | Posible pérdida de una actualización inicial      | Baja (propuesta)  | Por lectura                   | Baja      |
-| P-1  | Publicaciones pendientes perdidas al reiniciar    | Baja (propuesta)  | Límite conocido del diseño    | Media     |
-| P-2  | Se agota el período de recuperación               | Baja (propuesta)  | Límite conocido del diseño    | Media     |
-| P-3  | Escrituras sin idempotencia extremo a extremo     | Media (propuesta) | Por lectura                   | Alta      |
-| H-02 | Iframe promocional de Netlify en OBS              | Media             | Presente en el DOM; no se vio | Media     |
-| H-03 | Avisos de `effect` y `mysql2` por Prisma          | Media             | Abordado; 2 avisos aceptados  | Baja      |
-| H-08 | Cuotas superables por concurrencia                | Baja              | Reproducido                   | Baja      |
-| H-09 | Listado limitado a 50 partidas                    | Baja              | Reproducido                   | Baja      |
-| H-12 | Documentación desactualizada                      | Baja              | Confirmado, en parte resuelto | Media     |
+| ID   | Tema                                              | Severidad         | Confirmación                   | Prioridad |
+| ---- | ------------------------------------------------- | ----------------- | ------------------------------ | --------- |
+| R-2  | El panel web rechaza claves desconocidas          | Media             | Reproducido                    | Media     |
+| R-3  | Consultas colgadas frenan la recuperación         | Baja              | Reproducido                    | Baja      |
+| R-4  | Conflictos en el `COMMIT` sin reintento inmediato | Informativa       | Reproducido                    | Baja      |
+| O-1  | Refresco fallido después de reconectar            | Baja              | Reproducido                    | Media     |
+| O-2  | Conexión muerta detectada tarde                   | Baja              | Por lectura                    | Baja      |
+| O-4  | Falta avisar que los datos pueden estar viejos    | Informativa       | Reproducido                    | Baja      |
+| O-6  | Posible pérdida de una actualización inicial      | Baja (propuesta)  | Por lectura                    | Baja      |
+| P-1  | Publicaciones pendientes perdidas al reiniciar    | Baja (propuesta)  | Límite conocido del diseño     | Media     |
+| P-2  | Se agota el período de recuperación               | Baja (propuesta)  | Límite conocido del diseño     | Media     |
+| P-3  | Escrituras sin idempotencia extremo a extremo     | Media (propuesta) | Reproducido; mitigado en parte | Alta      |
+| H-02 | Iframe promocional de Netlify en OBS              | Media             | Presente en el DOM; no se vio  | Media     |
+| H-03 | Avisos de `effect` y `mysql2` por Prisma          | Media             | Abordado; 2 avisos aceptados   | Baja      |
+| H-08 | Cuotas superables por concurrencia                | Baja              | Reproducido                    | Baja      |
+| H-09 | Listado limitado a 50 partidas                    | Baja              | Reproducido                    | Baja      |
+| H-12 | Documentación desactualizada                      | Baja              | Confirmado, en parte resuelto  | Media     |
 
 ## Parte 1. Deuda técnica pospuesta
 
@@ -134,14 +134,21 @@ Identificador asignado en este registro.
 
 Identificador asignado en este registro.
 
-- **Descripción:** cuando se pierde la respuesta de una escritura, la web bloquea repetirla y vuelve a consultar. Esa consulta puede responder antes de que la API termine de confirmar: muestra que el cambio no está, permite repetirlo y después se guardan los dos. Las escrituras no llevan una clave que le permita a la API reconocer un reintento.
-- **Evidencia:** lectura del código. Con la API y un PostgreSQL descartables se comprobó la recuperación cuando la escritura ya estaba confirmada antes de consultar; no se provocó el orden inverso.
-- **Confirmación:** por lectura; no se reprodujo.
-- **Impacto:** riesgo residual de duplicar altas, como una partida, un Pokémon o una invitación, si la persona repite la acción. La web nunca reenvía sola y pide revisar antes, así que lo reduce pero no lo elimina.
-- **Límites del registro en memoria:** las escrituras en curso o sin confirmar se recuerdan solo mientras la partida está abierta. Recargar, salir del estudio o dejar la biblioteca con una escritura en curso pierde el aviso y el bloqueo. Tampoco se comparten entre pestañas ni dispositivos.
-- **Severidad:** propuesta: media. **Prioridad propuesta:** alta.
-- **Resolver cuando:** antes de empezar B2 hay que evaluar la arquitectura: si las escrituras necesitan una clave de idempotencia, en cuáles, dónde se guarda y por cuánto tiempo, o si se acepta el riesgo. Esa evaluación no está hecha ni decidida.
-- **Referencias:** [transport.ts](../../apps/web/src/runs/api/transport.ts), [use-save-review.ts](../../apps/web/src/runs/components/use-save-review.ts), [write-transaction.ts](../../apps/api/src/db/write-transaction.ts), [0009](../decisions/0009-candado-por-partida.md).
+- **Estado:** **mitigada en parte** por B2.1, a la espera de integración. No está resuelta. Decisión y contrato en el [ADR 0012](../decisions/0012-identidad-de-escrituras.md).
+- **Descripción:** cuando se pierde la respuesta de una escritura, la web bloquea repetirla y vuelve a consultar. Esa consulta puede responder antes de que la API termine de confirmar: muestra que el cambio no está, permite repetirlo y después se guardan los dos.
+- **Evidencia:** reteniendo el `COMMIT`, repetir un alta sin `id` creó dos partidas y dos Pokémon. Con el mismo `id` queda uno solo.
+- **Confirmación:** reproducido con PostgreSQL real ([run-write-identity.ts](../../apps/api/tests/run-write-identity.ts)).
+- **Cubierto:** crear una partida y registrar un Pokémon desde la web, también si se recarga la página; repetir la aceptación de una invitación.
+- **Sin cubrir:**
+  - Clientes que no envían `id`.
+  - Muertes, resurrecciones y evoluciones: hoy se hacen con `/move` y la edición. Sus guardas están decididas para el resto de B2.
+  - Crear invitaciones, renovar enlaces de OBS y publicar a mano: aceptado.
+  - Otras pestañas o dispositivos, descartar un alta en curso y repetir la de algo eliminado: aceptado.
+  - Ediciones simples y medallas demoradas, que pueden pisar un cambio intermedio: aceptado.
+  - Sin `sessionStorage`, una recarga pierde el alta pendiente. Las demás escrituras sin confirmar se siguen recordando solo mientras la partida está abierta.
+- **Severidad:** propuesta: media. **Prioridad propuesta:** alta, hasta cerrar las transiciones.
+- **Resolver cuando:** se implementen las transiciones de B2.
+- **Referencias:** [pending-creates.ts](../../apps/web/src/runs/recovery/pending-creates.ts), [transport.ts](../../apps/web/src/runs/api/transport.ts), [use-save-review.ts](../../apps/web/src/runs/components/use-save-review.ts), [write-transaction.ts](../../apps/api/src/db/write-transaction.ts), [0009](../decisions/0009-candado-por-partida.md).
 
 ## Parte 2. Hallazgos pendientes de estabilización
 

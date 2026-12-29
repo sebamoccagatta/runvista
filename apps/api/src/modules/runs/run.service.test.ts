@@ -1,18 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { QUOTAS } from '../../security/quotas.js';
+import { IdConflictError } from './id-conflict.js';
 import { RunService } from './run.service.js';
 
 const actorId = '550e8400-e29b-41d4-a716-446655440000';
 const runId = '660e8400-e29b-41d4-a716-446655440000';
 
 function createMockDatabase() {
-  const createRun = vi.fn().mockResolvedValue({
-    id: runId,
-    title: 'Pokémon Y',
-    ownerId: actorId,
-    status: 'DRAFT',
-  });
+  const createdRun = { id: runId, title: 'Pokémon Y', ownerId: actorId, status: 'DRAFT' };
+  const createRun = vi.fn().mockResolvedValue([createdRun]);
 
   const createParticipant = vi.fn().mockResolvedValue({
     runId,
@@ -23,6 +21,7 @@ function createMockDatabase() {
   const findMany = vi.fn().mockResolvedValue([]);
   const findUnique = vi.fn().mockResolvedValue({ ownerId: actorId });
   const findParticipant = vi.fn().mockResolvedValue(null);
+  const countRuns = vi.fn().mockResolvedValue(0);
   const updateRun = vi.fn().mockResolvedValue({ id: runId, title: 'Nuevo nombre' });
   const lockRun = vi.fn().mockResolvedValue([{ id: runId, ownerId: actorId, finishedAt: null }]);
   const deleteMany = vi.fn().mockResolvedValue({ count: 0 });
@@ -30,7 +29,7 @@ function createMockDatabase() {
   const transaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
     callback({
       $queryRaw: lockRun,
-      run: { create: createRun, count: vi.fn().mockResolvedValue(0), update: updateRun },
+      run: { createManyAndReturn: createRun, count: countRuns, update: updateRun, findUnique },
       runParticipant: { create: createParticipant, findUnique: findParticipant },
     }),
   );
@@ -50,6 +49,7 @@ function createMockDatabase() {
   return {
     service: new RunService(prisma),
     createRun,
+    countRuns,
     createParticipant,
     findMany,
     findUnique,
@@ -77,6 +77,7 @@ describe('RunService', () => {
           ownerId: actorId,
         },
         select: expect.any(Object),
+        skipDuplicates: true,
       });
 
       expect(db.createParticipant).toHaveBeenCalledWith({
@@ -88,7 +89,37 @@ describe('RunService', () => {
       });
 
       expect(db.transaction).toHaveBeenCalledOnce();
-      expect(result).toMatchObject({ id: runId });
+      expect(result).toMatchObject({ created: true, run: { id: runId, role: 'OWNER' } });
+      // Sin id no se busca nada: es el comportamiento anterior.
+      expect(db.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('returns the run that already has the id, without writing or counting the quota', async () => {
+      const db = createMockDatabase();
+      const current = { id: runId, title: 'Renombrada', ownerId: actorId };
+
+      db.findUnique.mockResolvedValue(current);
+      db.countRuns.mockResolvedValue(QUOTAS.runsPerUser);
+
+      const result = await db.service.create(actorId, { id: runId, title: 'Pokémon Y' });
+
+      expect(result).toEqual({ created: false, run: { ...current, role: 'OWNER' } });
+      expect(db.createRun).not.toHaveBeenCalled();
+      expect(db.createParticipant).not.toHaveBeenCalled();
+    });
+
+    it('reports an id that belongs to someone else, without its data', async () => {
+      const db = createMockDatabase();
+
+      db.findUnique.mockResolvedValue({ id: runId, title: 'Secreta', ownerId: 'another-user' });
+
+      const failure = await db.service
+        .create(actorId, { id: runId, title: 'Pokémon Y' })
+        .catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(IdConflictError);
+      expect(JSON.stringify(failure)).not.toContain('Secreta');
+      expect(db.createRun).not.toHaveBeenCalled();
     });
 
     it('saves an optional description when provided', async () => {
@@ -107,6 +138,7 @@ describe('RunService', () => {
           ownerId: actorId,
         },
         select: expect.any(Object),
+        skipDuplicates: true,
       });
     });
 

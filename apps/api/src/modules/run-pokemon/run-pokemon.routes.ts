@@ -10,6 +10,7 @@ import {
 } from './run-pokemon.schemas.js';
 
 import { overlayEventBus } from '../run-overlays/overlay-events.js';
+import { IdConflictError } from '../runs/id-conflict.js';
 
 import {
   InvalidPokemonVarietyError,
@@ -110,14 +111,19 @@ export function createRunPokemonRoutes({
           });
         }
 
+        // También si ya existía: la primera respuesta pudo perderse antes de avisar y publicar.
         overlayEventBus.notifyPokemon(params.data.runId);
 
         await syncOverlay(request, params.data.runId);
 
-        return reply.code(201).send({
+        return reply.code(result.created ? 201 : 200).send({
           pokemon: result.pokemon,
         });
       } catch (error) {
+        if (error instanceof IdConflictError) {
+          return reply.code(409).send({ error: 'ID_CONFLICT' });
+        }
+
         if (error instanceof TeamSlotOccupiedError) {
           return reply.code(409).send({
             error: 'TEAM_SLOT_OCCUPIED',

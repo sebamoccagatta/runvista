@@ -1,6 +1,6 @@
 # MVP Pokémon: plan de implementación y lanzamiento
 
-Fecha: 2026-12-27. **B0 y B1 están completados** e integrados en `release/pokemon-mvp`. El siguiente es [B7.1](#b71-estructura-visual-navegación-y-biblioteca), que necesita su propia autorización.
+Fecha: 2026-12-28. **B0, B1 y B7.1 están completados** e integrados en `release/pokemon-mvp`. Sigue B2, en partes con autorización propia: **B2.1**, la [identidad de las altas](../decisions/0012-identidad-de-escrituras.md), está implementada y **en revisión, sin integrar**.
 
 **Aprobado (D-17):** rama de integración, bloques por PR, validación en local y en GitHub Actions, un único PR final hacia `main` y publicación del MVP completo. **No hay staging en la nube** ni se crea infraestructura: ni proyectos de Neon, servicios de Northflank, sitios de Netlify, dominios ni aplicaciones de Twitch.
 
@@ -20,6 +20,7 @@ El comportamiento está en la [especificación](pokemon-mvp.md) y el diseño té
 | B1.2   | Candado, autorización y tiempos de espera              | [43](https://github.com/sebamoccagatta/runvista/pull/43) | `35fd5a7` |
 | B1.3   | Historial, solo lectura y T-1                          | [44](https://github.com/sebamoccagatta/runvista/pull/44) | `85032fa` |
 | B1.4   | Pausa de escrituras y recuperación                     | [45](https://github.com/sebamoccagatta/runvista/pull/45) | `58c03e3` |
+| B7.1   | Estructura visual, navegación, biblioteca y estudio    | [47](https://github.com/sebamoccagatta/runvista/pull/47) | `0da43ec` |
 
 `historyComplete` sigue en `false`. B2 es el candidato para activarlo, solo si se cumple su [condición](../decisions/0010-historial-y-solo-lectura.md).
 
@@ -59,8 +60,8 @@ Aprobado. Es una elección, no una obligación técnica: lo obligatorio es la co
 | Paso | Bloques       | Orden obligatorio dentro del paso o respecto del anterior                             |
 | ---- | ------------- | ------------------------------------------------------------------------------------- |
 | 1    | B0 y B1       | Completados                                                                           |
-| 2    | B7.1          | Solo necesita B1. Va antes que B2 y B3 por elección                                   |
-| 3    | B2 y B3       | No dependen entre sí                                                                  |
+| 2    | B7.1          | Completado                                                                            |
+| 3    | B2 y B3       | No dependen entre sí. B2.1 en revisión                                                |
 | 4    | B7.2          | Necesita B7.1, B2 y B3                                                                |
 | 5    | B5a, B4 y B5b | En ese orden: B4 necesita B5a, y B5b necesita B4. Ir después de B7.2 es por elección  |
 | 6    | B7.3          | Necesita todo lo anterior                                                             |
@@ -381,14 +382,14 @@ Los bloques pueden agregar migraciones a la rama. Antes del lanzamiento se ensay
 
 ## Lanzamiento
 
-El problema a resolver es el orden. Netlify y Northflank despliegan `main` al mismo tiempo, y la web nueva contra la API vieja recibe `400`.
+El problema a resolver es el orden. Netlify y Northflank despliegan `main` al mismo tiempo, y la web nueva contra la API vieja recibe `400`: desde B2.1 las altas envían `id`, que la API anterior rechaza ([ADR 0012](../decisions/0012-identidad-de-escrituras.md#despliegue)). La web se publica solo con la API nueva ya verificada, nunca confiando en el orden de los despliegues automáticos. Cómo asegurarlo se resuelve en B10.
 
 1. **Preparar.** Todos los escenarios aprobados sobre el commit exacto que se va a integrar, rama al día con `main` y los tres checks en verde. Sin PR urgentes abiertos. Permisos efectivos y membresías de `runvista_api` comprobados en Neon: si hereda escritura, la pausa no protege y hay que corregirlo antes. Horario sin transmisiones conocidas.
 2. **Respaldar.** Backup lógico y branch `pre-pokemon-mvp` en el proyecto de Neon que ya existe. Es el procedimiento habitual antes de migrar, no un entorno nuevo.
 3. **Migrar.** Aplicar en producción con el rol dueño y la conexión directa. Ejecutar `restore-writes.sql` y `verify-normal.sql`: sin eso, la API podría reescribir el historial. La API actual sigue en servicio. Comprobar una partida y un overlay.
 4. **Retener la web.** Bloquear la publicación automática en Netlify, de modo que compile pero no publique. Si el plan no lo permite, detener sus builds hasta el paso 7 (T-11).
 5. **Integrar** el PR final en `main` con squash. Northflank despliega la API.
-6. **Comprobar la API** con la web **anterior** todavía publicada: login, equipo, medallas y un OBS abierto desde antes. Desde el paso 5, volver a la API anterior exige siempre pausar las escrituras.
+6. **Comprobar la API** con la web **anterior** todavía publicada: login, equipo, medallas y un OBS abierto desde antes. Verificar que la versión en servicio acepta un alta con `id`: sin eso no se pasa al paso 7. Desde el paso 5, volver a la API anterior exige siempre pausar las escrituras.
 7. **Publicar la web** desde Netlify y desbloquear la publicación automática.
 8. **Comprobar** registro, muerte, evolución, reglas, historial, editor y OBS con una partida de prueba propia.
 9. **Observar** durante 48 horas: respuestas 4xx y 5xx, publicaciones abandonadas, reconexiones y consumo de Neon.
@@ -442,5 +443,7 @@ Cada bloque necesita una autorización expresa para empezar, y otra para integra
 | Rama de integración, su ruleset y `ci.yml`     | Autorizado y hecho en B0 |
 | B0 y B1                                        | Autorizados y cerrados   |
 | División de B7 y [orden](#orden-de-ejecución)  | Aprobados                |
-| B7.1 y los bloques siguientes                  | Pendientes               |
+| B7.1                                           | Autorizado y cerrado     |
+| B2.1                                           | Autorizado, sin integrar |
+| El resto de B2 y los bloques siguientes        | Pendientes               |
 | PR final, producción, Neon y publicación (B10) | Pendientes               |

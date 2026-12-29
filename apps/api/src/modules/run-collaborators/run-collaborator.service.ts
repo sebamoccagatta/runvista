@@ -201,6 +201,9 @@ export class RunCollaboratorService {
   /**
    * Usa la invitación para sumar al actor como colaborador. Solo se gasta si la
    * persona realmente puede unirse: si ya es dueña o colaboradora, el enlace queda intacto.
+   *
+   * Repetir la propia aceptación responde lo mismo mientras conserve el acceso. Nunca lo devuelve: si
+   * se lo quitaron, la invitación ya está usada y no sirve.
    */
   async accept(actorId: string, token: string): Promise<AcceptInvitationResult> {
     if (!isValidInvitationToken(token)) {
@@ -233,7 +236,18 @@ export class RunCollaboratorService {
         });
 
         if (!invitation) {
-          return { status: 'INVALID' as const };
+          const alreadyJoined = await tx.runInvitation.findFirst({
+            where: {
+              tokenHash,
+              usedById: actorId,
+              run: { participants: { some: { userId: actorId } } },
+            },
+            select: { id: true },
+          });
+
+          return alreadyJoined
+            ? { status: 'ACCEPTED' as const, runId: run.id }
+            : { status: 'INVALID' as const };
         }
 
         if (run.ownerId === actorId) {

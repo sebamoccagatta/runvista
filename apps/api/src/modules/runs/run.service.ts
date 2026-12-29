@@ -1,11 +1,17 @@
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
-import { rejectWhenPoolIsBusy, runWriteTransaction } from '../../db/write-transaction.js';
+import {
+  DatabaseBusyError,
+  rejectWhenPoolIsBusy,
+  runWriteTransaction,
+  WRITE_TIMEOUTS,
+} from '../../db/write-transaction.js';
 
 import { QUOTAS, QuotaExceededError } from '../../security/quotas.js';
 
+import { IdConflictError } from './id-conflict.js';
 import { requireRunAction } from './run-access.js';
-import { writeToRun } from './run-write.js';
+import { limitStatements, writeToRun } from './run-write.js';
 
 import {
   createRunSchema,
@@ -31,19 +37,45 @@ const runSelect = {
 export class RunService {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /**
+   * Con `id`, repetir el alta devuelve la partida que ya existe, como esté ahora y sin escribir nada
+   * (`created: false`). Encontrarla prueba que existe, no que tenga los datos de esta solicitud.
+   */
   async create(actorId: string, input: CreateRunInput) {
-    const data = createRunSchema.parse(input);
+    const { id, ...data } = createRunSchema.parse(input);
 
-    // Todavía no hay una fila que bloquear.
     return runWriteTransaction(this.prisma, async (tx) => {
+      const findExisting = async () => {
+        const run = await tx.run.findUnique({ where: { id: id! }, select: runSelect });
+
+        if (run && run.ownerId !== actorId) {
+          throw new IdConflictError();
+        }
+
+        return run && { created: false, run: { ...run, role: 'OWNER' as const } };
+      };
+
+      if (id !== undefined) {
+        // Todavía no hay una fila que bloquear: insertar un id que otra transacción está creando
+        // espera a que termine, así que esa espera también necesita un límite.
+        await limitStatements(tx, WRITE_TIMEOUTS.lockWaitMs);
+
+        // Antes que la cuota: una partida que ya existe no ocupa otro lugar.
+        const existing = await findExisting();
+
+        if (existing) return existing;
+      }
+
       const owned = await tx.run.count({ where: { ownerId: actorId } });
 
       if (owned >= QUOTAS.runsPerUser) {
         throw new QuotaExceededError('RUNS', QUOTAS.runsPerUser);
       }
 
-      const run = await tx.run.create({
+      // Sin error si el id ya está: un error de PostgreSQL inutilizaría la transacción.
+      const [run] = await tx.run.createManyAndReturn({
         data: {
+          ...(id !== undefined && { id }),
           title: data.title,
           ...(data.description !== undefined && {
             description: data.description,
@@ -54,7 +86,18 @@ export class RunService {
           // recién cuando esté comprobado que todas las operaciones registran sus hechos (ADR 0010).
         },
         select: runSelect,
+        skipDuplicates: true,
       });
+
+      if (!run) {
+        // Otra solicitud lo confirmó mientras esta esperaba, y `ReadCommitted` ya lo ve.
+        const existing = id !== undefined && (await findExisting());
+
+        // Solo falta si además lo eliminaron en el medio: no se guardó nada y se puede repetir.
+        if (!existing) throw new DatabaseBusyError('CONFLICT', undefined);
+
+        return existing;
+      }
 
       await tx.runParticipant.create({
         data: {
@@ -64,7 +107,7 @@ export class RunService {
         },
       });
 
-      return { ...run, role: 'OWNER' as const };
+      return { created: true, run: { ...run, role: 'OWNER' as const } };
     });
   }
 

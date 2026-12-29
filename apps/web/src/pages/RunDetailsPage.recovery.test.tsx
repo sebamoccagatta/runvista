@@ -136,7 +136,7 @@ function apply(path: string, body: Record<string, unknown>): Response {
   }
 
   if (path.endsWith('/pokemon')) {
-    const created = { ...makePokemon(`nuevo-${server.pokemon.length}`), ...body, teamSlot: null };
+    const created = { ...makePokemon(String(body.id)), ...body, teamSlot: null };
 
     server.pokemon = [...server.pokemon, created];
 

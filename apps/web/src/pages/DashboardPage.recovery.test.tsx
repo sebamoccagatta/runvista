@@ -6,13 +6,22 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRun, deleteRun, listRuns, RunApiError, updateRun } from '../runs/api/runs.api';
+import {
+  createRun,
+  deleteRun,
+  getRun,
+  listRuns,
+  RunApiError,
+  updateRun,
+} from '../runs/api/runs.api';
+import { closeSession } from '../runs/recovery/pending-creates';
 import type { Run } from '../runs/types';
 import { DashboardPage } from './DashboardPage';
 
 vi.mock('../runs/api/runs.api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../runs/api/runs.api')>()),
   listRuns: vi.fn(),
+  getRun: vi.fn(),
   createRun: vi.fn(),
   updateRun: vi.fn(),
   deleteRun: vi.fn(),
@@ -60,6 +69,8 @@ function choose(action: 'Editar' | 'Eliminar') {
 beforeEach(() => {
   vi.resetAllMocks();
   window.localStorage.clear();
+  closeSession();
+  vi.mocked(getRun).mockRejectedValue(new RunApiError('HTTP 404', 404, 'RUN_NOT_FOUND'));
   vi.mocked(listRuns).mockResolvedValue([run]);
 });
 
@@ -91,7 +102,9 @@ describe('recovery after an unknown write outcome', () => {
     fireEvent.click(button('Revisar biblioteca'));
     await screen.findByText('No encontramos «Esmeralda» en tu biblioteca.');
     expect(screen.getByText(/no podemos asegurarlo/)).toBeDefined();
-    expect(button('Nueva partida').disabled).toBe(false);
+    // Es la misma intención: se retoma o se descarta antes de empezar otra.
+    expect(button('Nueva partida').disabled).toBe(true);
+    expect(button('Acciones de Pokémon Y').disabled).toBe(false);
 
     fireEvent.click(button('Recuperar lo que escribí'));
     expect(field(/Nombre de la partida/).value).toBe('Esmeralda');
@@ -103,19 +116,30 @@ describe('recovery after an unknown write outcome', () => {
     expect(button('Recuperar lo que escribí')).toBeDefined();
   });
 
-  it('does not claim that a matching run is the one from this attempt', async () => {
+  it('does not take a twin for the run of this attempt: only its id counts', async () => {
     vi.mocked(createRun).mockRejectedValue(unknownOutcome());
     await submitNewRun();
 
     vi.mocked(listRuns).mockResolvedValue([created, run]);
     fireEvent.click(button('Revisar biblioteca'));
 
-    await screen.findByText('Hay una partida nueva llamada «Esmeralda».');
-    expect(screen.getByText(/no podemos asegurarlo/)).toBeDefined();
+    await screen.findByText('No encontramos «Esmeralda» en tu biblioteca.');
+    expect(getRun).toHaveBeenCalledWith(vi.mocked(createRun).mock.calls[0]![0].id);
+  });
+
+  it('finds the run by its id even when the list leaves it out', async () => {
+    vi.mocked(createRun).mockRejectedValue(unknownOutcome());
+    await submitNewRun();
+
+    vi.mocked(getRun).mockResolvedValue(created);
+    fireEvent.click(button('Revisar biblioteca'));
+
+    await screen.findByText('La partida ya estaba guardada: «Esmeralda».');
     expect(screen.getByRole('link', { name: 'Ir a Esmeralda' }).getAttribute('href')).toBe(
       '/app/runs/created',
     );
-    expect(button('Recuperar lo que escribí')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Crear otra' })).toBeNull();
+    expect(button('Nueva partida').disabled).toBe(false);
     expect(createRun).toHaveBeenCalledOnce();
   });
 

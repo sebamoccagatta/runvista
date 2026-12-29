@@ -58,6 +58,8 @@ function validatePosition(
 
 export const createRunPokemonSchema = z
   .strictObject({
+    /** Lo elige el cliente para poder repetir el alta sin duplicarla. Sin él, no se reconoce. */
+    id: z.uuid().optional(),
     speciesId: pokemonSpeciesIdSchema,
     pokemonId: pokemonVarietyIdSchema.nullable().optional(),
     nickname: pokemonNicknameSchema.optional(),

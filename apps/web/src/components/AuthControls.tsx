@@ -2,6 +2,11 @@ import { ActionMenu, buttonStyles } from '@runvista/ui';
 import { useEffect, useState } from 'react';
 
 import { apiUrl } from '../config/api-url';
+import {
+  closeSession,
+  confirmSessionUser,
+  loseSessionUser,
+} from '../runs/recovery/pending-creates';
 
 interface AuthenticatedUser {
   id: string;
@@ -75,11 +80,18 @@ export function AuthControls({ onHome }: AuthControlsProps = {}) {
       })
       .then((nextState) => {
         if (!controller.signal.aborted) {
+          if (nextState.status === 'authenticated') {
+            confirmSessionUser(nextState.user.id);
+          } else {
+            loseSessionUser();
+          }
+
           setAuth(nextState);
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
+          loseSessionUser();
           setAuth({ status: 'error' });
         }
       });
@@ -111,6 +123,7 @@ export function AuthControls({ onHome }: AuthControlsProps = {}) {
         throw new Error('Logout failed');
       }
 
+      closeSession();
       setAuth({ status: 'guest' });
     } catch {
       // Una falla no garantiza que la sesión

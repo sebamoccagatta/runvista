@@ -56,7 +56,7 @@ async function run() {
     ],
   });
 
-  const run = await runs.create(ownerId, { title: 'Invitation test run' });
+  const { run } = await runs.create(ownerId, { title: 'Invitation test run' });
   runIds.push(run.id);
 
   await check('Stores only the hash of the invitation link', async () => {
@@ -107,6 +107,31 @@ async function run() {
     assert.deepEqual(await collaborators.accept(bobId, alice.token), { status: 'INVALID' });
     assert.equal(await collaborators.preview(alice.token), null);
     assert.equal(await runs.getById(bobId, run.id), null);
+  });
+
+  await check('Repeating their own acceptance answers the same and writes nothing', async () => {
+    const { id, token } = await newInvitation(run.id);
+
+    assert.deepEqual(await collaborators.accept(carolId, token), {
+      status: 'ACCEPTED',
+      runId: run.id,
+    });
+
+    const used = await prisma.runInvitation.findUniqueOrThrow({ where: { id } });
+    const joined = await prisma.runParticipant.findMany({ where: { runId: run.id } });
+
+    assert.deepEqual(await collaborators.accept(carolId, token), {
+      status: 'ACCEPTED',
+      runId: run.id,
+    });
+    assert.deepEqual(await prisma.runInvitation.findUniqueOrThrow({ where: { id } }), used);
+    assert.deepEqual(await prisma.runParticipant.findMany({ where: { runId: run.id } }), joined);
+    assert.deepEqual(await collaborators.accept(bobId, token), { status: 'INVALID' });
+
+    // Sin acceso, la invitación usada no sirve para volver.
+    assert.equal(await collaborators.removeCollaborator(ownerId, run.id, carolId), true);
+    assert.deepEqual(await collaborators.accept(carolId, token), { status: 'INVALID' });
+    assert.equal(await runs.getById(carolId, run.id), null);
   });
 
   await check('The owner opening their own link does not spend it', async () => {
@@ -189,7 +214,7 @@ async function run() {
   await check('A stranger cannot manage the invitations of another owner’s run', async () => {
     const { id } = await newInvitation(run.id);
 
-    const otherRun = await runs.create(otherOwnerId, { title: 'Someone else’s run' });
+    const { run: otherRun } = await runs.create(otherOwnerId, { title: 'Someone else’s run' });
     runIds.push(otherRun.id);
 
     // La invitación es del run 1: usarla con el run 2 de otra persona no la toca.
@@ -259,7 +284,7 @@ async function run() {
   });
 
   await check('Stops issuing links when too many are pending', async () => {
-    const crowded = await runs.create(ownerId, { title: 'Pending limit run' });
+    const { run: crowded } = await runs.create(ownerId, { title: 'Pending limit run' });
     runIds.push(crowded.id);
 
     for (let index = 0; index < MAX_PENDING_INVITATIONS; index += 1) {
@@ -272,7 +297,7 @@ async function run() {
   });
 
   await check('Stops inviting and accepting when the run is full', async () => {
-    const full = await runs.create(ownerId, { title: 'Full run' });
+    const { run: full } = await runs.create(ownerId, { title: 'Full run' });
     runIds.push(full.id);
 
     const pending = await newInvitation(full.id);
@@ -299,7 +324,7 @@ async function run() {
   });
 
   await check('Deleting the run deletes its invitations', async () => {
-    const doomed = await runs.create(ownerId, { title: 'Doomed run' });
+    const { run: doomed } = await runs.create(ownerId, { title: 'Doomed run' });
     runIds.push(doomed.id);
 
     const { id } = await newInvitation(doomed.id);

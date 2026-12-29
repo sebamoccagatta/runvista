@@ -1,9 +1,7 @@
 import { Icon } from '@runvista/ui';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { getPokeBall } from '@runvista/pokemon/pokeballs';
-import { getPokemonSpecies } from '@runvista/pokemon/species';
-import { getPokemonVariety } from '@runvista/pokemon/varieties';
 
 import { CreatePokemonForm } from './CreatePokemonForm';
 import { EditPokemonDialog } from './EditPokemonDialog';
@@ -16,15 +14,18 @@ import {
   type PokemonStatus,
   type RunPokemon,
 } from './pokemon.api';
+import { describePokemon, getPokemonFormName, getPokemonName } from './pokemon-summary';
 import { POKEMON_TABS, type PokemonTab } from './pokemon-tabs';
+import { ExistingPokemonNotice, PendingRegistrationNotice } from './RegistrationNotice';
 import { RegisterPokemonDialog } from './RegisterPokemonDialog';
 import { TeamPublicationStatus } from './TeamPublicationStatus';
 
 import { isWriteOutcomeUnknown } from '../api/runs.api';
 import { SaveReviewNotice } from '../components/SaveReviewNotice';
 import { useSaveReview } from '../components/use-save-review';
+import { forgetPendingCreate, usePendingCreate } from '../recovery/pending-creates';
 import { SectionHeader } from '../studio/StudioSection';
-import { primaryButton } from '../types';
+import { primaryButton, secondaryButton } from '../types';
 
 const TAB_LABELS: Record<PokemonTab, string> = {
   team: 'Equipo',
@@ -50,20 +51,6 @@ interface RunPokemonPanelProps {
 }
 
 const TEAM_SLOTS = [1, 2, 3, 4, 5, 6] as const;
-
-function getPokemonFormName(pokemon: RunPokemon): string {
-  const variety = pokemon.pokemonId != null ? getPokemonVariety(pokemon.pokemonId) : undefined;
-
-  return (
-    variety?.displayName ??
-    getPokemonSpecies(pokemon.speciesId)?.displayName ??
-    `Pokémon #${pokemon.speciesId}`
-  );
-}
-
-function getPokemonName(pokemon: RunPokemon): string {
-  return pokemon.nickname || getPokemonFormName(pokemon);
-}
 
 interface PokemonCardProps {
   pokemon: RunPokemon;
@@ -289,6 +276,28 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
 
   const moveReview = useSaveReview('pokemon', requeryPokemon);
 
+  // Un alta sin confirmar, aunque venga de antes de recargar. Mientras se está enviando no hay nada
+  // que revisar: el resultado lo va a decir la respuesta.
+  const scope = useMemo(() => ({ kind: 'pokemon' as const, runId }), [runId]);
+  const pendingId = usePendingCreate(scope);
+  const [existing, setExisting] = useState<RunPokemon | null>(null);
+  const confirmed = creating ? undefined : pokemon.find((item) => item.id === pendingId);
+
+  if (confirmed && existing?.id !== confirmed.id) {
+    setExisting(confirmed);
+  }
+
+  const confirmedId = confirmed?.id;
+
+  useEffect(() => {
+    if (confirmedId) {
+      forgetPendingCreate(confirmedId);
+    }
+  }, [confirmedId]);
+
+  /** Cómo está ahora: pudo cambiar mientras el aviso sigue a la vista. */
+  const currentExisting = existing && (pokemon.find((item) => item.id === existing.id) ?? existing);
+
   function handleCreated(created: RunPokemon) {
     // Cambiar de pestaña traería de vuelta a quien ya se fue a otra sección.
     if (!moveReview.isMounted()) {
@@ -298,8 +307,15 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
     // Un aviso en vivo pudo traerlo antes que la respuesta.
     setPokemon((current) => [...current.filter((item) => item.id !== created.id), created]);
     setActionError(null);
+    setExisting(null);
     setRegistering(false);
     onTabChange(STATUS_TABS[created.status]);
+  }
+
+  /** La API lo devolvió como está ahora, sin modificarlo. */
+  function handleExisting(found: RunPokemon) {
+    setPokemon((current) => [...current.filter((item) => item.id !== found.id), found]);
+    setExisting(found);
   }
 
   function handleUpdated(updated: RunPokemon) {
@@ -459,9 +475,44 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
             </p>
           )}
 
-          <SaveReviewNotice review={moveReview.review} onCheck={() => void moveReview.check()}>
+          <SaveReviewNotice
+            // Con la lista ya consultada, el aviso del alta es más preciso que el general.
+            review={
+              moveReview.review === 'checked' && (pendingId !== null || currentExisting)
+                ? null
+                : moveReview.review
+            }
+            onCheck={() => void moveReview.check()}
+          >
             Ya actualizamos la lista. Revisá cómo quedó el Pokémon antes de repetir el cambio.
           </SaveReviewNotice>
+
+          {/* Con el registro abierto, lo dice el formulario. */}
+          {!registering && currentExisting && (
+            <ExistingPokemonNotice
+              summary={describePokemon(currentExisting)}
+              differs={false}
+              onEdit={() => {}}
+              onRegisterAnother={() => {}}
+              onAcknowledge={() => setExisting(null)}
+            />
+          )}
+
+          {!registering && !currentExisting && pendingId !== null && !moveReview.blocked && (
+            <PendingRegistrationNotice
+              detail="Puede que no se haya guardado, pero no podemos asegurarlo. Si lo volvés a cargar, sigue siendo el mismo registro y no se duplica. Al recargar la página no se conserva lo que escribiste."
+              onCheck={() => void moveReview.check()}
+              onDiscard={() => forgetPendingCreate(pendingId)}
+            >
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => setRegistering(true)}
+              >
+                Volver a cargarlo
+              </button>
+            </PendingRegistrationNotice>
+          )}
 
           <div
             id="pokemon-tab-panel"
@@ -518,7 +569,16 @@ function RunPokemonPanelContent({ runId, tab, onTabChange, refreshKey = 0 }: Run
             <CreatePokemonForm
               runId={runId}
               occupiedSlots={occupiedSlots}
+              open={registering}
               onCreated={handleCreated}
+              existing={currentExisting}
+              onExisting={handleExisting}
+              onExistingResolved={() => setExisting(null)}
+              onEditExisting={() => {
+                setRegistering(false);
+                setEditingId(currentExisting?.id ?? null);
+                setExisting(null);
+              }}
               onRequery={requeryPokemon}
               onSavingChange={setCreating}
               onShowList={() => setRegistering(false)}

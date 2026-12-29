@@ -1,26 +1,38 @@
 import { ModalBody, ModalFooter } from '@runvista/ui';
-import { useLayoutEffect, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { isPokemonVarietyForSpecies } from '@runvista/pokemon/varieties';
 
 import {
   createRunPokemon,
   getPokemonErrorMessage,
+  type CreatePokemonInput,
   type PokemonStatus,
   type RunPokemon,
 } from './pokemon.api';
 import { isWriteOutcomeUnknown } from '../api/runs.api';
 import { SaveReviewNotice } from '../components/SaveReviewNotice';
 import { useSaveReview } from '../components/use-save-review';
+import { forgetPendingCreate, usePendingCreate } from '../recovery/pending-creates';
+import { sendCreate } from '../recovery/send-create';
 import { primaryButton, secondaryButton } from '../types';
 import { PokemonSpeciesSelect } from './PokemonSpeciesSelect';
 import { HeldItemSelect } from './HeldItemSelect';
 import { PokeBallSelect } from './PokeBallSelect';
 import { PokemonVarietySelect } from './PokemonVarietySelect';
+import { describePokemon } from './pokemon-summary';
+import { ExistingPokemonNotice, PendingRegistrationNotice } from './RegistrationNotice';
 
 interface CreatePokemonFormProps {
   runId: string;
   onCreated: (pokemon: RunPokemon) => void;
+  /** El alta anterior, si resultó que ya existía. Mientras esté, no se envía otra. */
+  existing?: RunPokemon | null;
+  onExisting?: (pokemon: RunPokemon) => void;
+  onExistingResolved?: () => void;
+  onEditExisting?: () => void;
+  /** Con el diálogo cerrado, los avisos los muestra la sección. */
+  open?: boolean;
   occupiedSlots?: readonly number[];
   /** Vuelve a pedir los Pokémon de la partida. Sin ella no se puede repetir un alta sin confirmar. */
   onRequery?: () => Promise<boolean>;
@@ -39,11 +51,31 @@ const STATUS_OPTIONS: {
   { value: 'FAINTED', label: 'Cementerio' },
 ];
 
+/** Si el Pokémon está como se lo escribió. Lo que no se envió equivale a vacío. */
+function matches(pokemon: RunPokemon, draft: Omit<CreatePokemonInput, 'id'>): boolean {
+  return (
+    pokemon.speciesId === draft.speciesId &&
+    (pokemon.pokemonId ?? null) === (draft.pokemonId ?? null) &&
+    pokemon.nickname === draft.nickname &&
+    pokemon.level === draft.level &&
+    pokemon.isShiny === draft.isShiny &&
+    (pokemon.pokeBall ?? null) === draft.pokeBall &&
+    (pokemon.heldItem ?? null) === draft.heldItem &&
+    pokemon.status === draft.status &&
+    pokemon.teamSlot === (draft.teamSlot ?? null)
+  );
+}
+
 const TEAM_SLOTS = [1, 2, 3, 4, 5, 6] as const;
 
 export function CreatePokemonForm({
   runId,
   onCreated,
+  existing = null,
+  onExisting = () => {},
+  onExistingResolved = () => {},
+  onEditExisting = () => {},
+  open = true,
   occupiedSlots = [],
   onRequery = async () => false,
   onSavingChange,
@@ -60,9 +92,12 @@ export function CreatePokemonForm({
   const [teamSlot, setTeamSlot] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { review, check, clear, track, blocked } = useSaveReview('pokemon', onRequery, {
+  const { review, check, clear, track, isMounted, blocked } = useSaveReview('pokemon', onRequery, {
     resume: false,
   });
+
+  const scope = useMemo(() => ({ kind: 'pokemon' as const, runId }), [runId]);
+  const pendingId = usePendingCreate(scope);
 
   // Antes de pintar: el diálogo no puede cerrarse ni un instante después de empezar a guardar.
   useLayoutEffect(() => {
@@ -89,7 +124,20 @@ export function CreatePokemonForm({
     validSlot &&
     validVariety &&
     !saving &&
-    !blocked;
+    !blocked &&
+    !existing;
+
+  const draft = {
+    speciesId: speciesId ?? 0,
+    ...(pokemonId !== null ? { pokemonId } : {}),
+    nickname: nickname.trim() || null,
+    level: parsedLevel,
+    isShiny,
+    pokeBall,
+    heldItem,
+    status,
+    ...(status === 'TEAM' ? { teamSlot } : {}),
+  };
 
   function resetForm() {
     setSpeciesId(null);
@@ -120,7 +168,7 @@ export function CreatePokemonForm({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!canSubmit || speciesId === null || saving) {
+    if (!canSubmit) {
       return;
     }
 
@@ -129,19 +177,15 @@ export function CreatePokemonForm({
     clear();
 
     try {
-      const pokemon = await track(
-        createRunPokemon(runId, {
-          speciesId,
-          ...(pokemonId !== null ? { pokemonId } : {}),
-          nickname: nickname.trim() || null,
-          level: parsedLevel,
-          isShiny,
-          pokeBall,
-          heldItem,
-          status,
-          ...(status === 'TEAM' ? { teamSlot } : {}),
-        }),
+      const { created, pokemon } = await track(
+        sendCreate(scope, pendingId, (id) => createRunPokemon(runId, { id, ...draft }), isMounted),
       );
+
+      // Lo escrito se conserva: puede no coincidir con el que ya existía.
+      if (!created) {
+        onExisting(pokemon);
+        return;
+      }
 
       resetForm();
       onCreated(pokemon);
@@ -316,17 +360,40 @@ export function CreatePokemonForm({
           </p>
         )}
 
-        <SaveReviewNotice review={review} onCheck={() => void check()}>
-          <p>
-            Ya actualizamos la lista. Buscalo en el equipo, la caja y el cementerio: si lo registrás
-            otra vez, puede quedar duplicado. Conservamos lo que escribiste.
-          </p>
-          {onShowList && (
-            <button type="button" className={`${secondaryButton} mt-3`} onClick={onShowList}>
-              Ver la lista
-            </button>
-          )}
+        {/* Con la lista ya consultada decide el id, en los avisos que siguen. */}
+        <SaveReviewNotice
+          review={review === 'checked' ? null : review}
+          onCheck={() => void check()}
+        >
+          {null}
         </SaveReviewNotice>
+
+        {open && existing && !saving && (
+          <ExistingPokemonNotice
+            summary={describePokemon(existing)}
+            differs={speciesId !== null && !matches(existing, draft)}
+            onEdit={onEditExisting}
+            onRegisterAnother={onExistingResolved}
+            onAcknowledge={() => {
+              resetForm();
+              onCreated(existing);
+            }}
+          />
+        )}
+
+        {open && pendingId !== null && !existing && !saving && !blocked && (
+          <PendingRegistrationNotice
+            detail="Puede que no se haya guardado, pero no podemos asegurarlo. Si lo enviás desde acá, sigue siendo el mismo registro y no se duplica."
+            onCheck={() => void check()}
+            onDiscard={() => forgetPendingCreate(pendingId)}
+          >
+            {onShowList && (
+              <button type="button" className={secondaryButton} onClick={onShowList}>
+                Ver la lista
+              </button>
+            )}
+          </PendingRegistrationNotice>
+        )}
       </ModalBody>
 
       <ModalFooter divided>

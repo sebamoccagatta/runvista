@@ -1,6 +1,7 @@
 import { QuotaExceededError } from '../../security/quotas.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
+import { IdConflictError } from './id-conflict.js';
 import { createRunSchema, runIdParamsSchema, updateRunSchema } from './run.schemas.js';
 
 import { overlayEventBus } from '../run-overlays/overlay-events.js';
@@ -44,10 +45,14 @@ export function createRunRoutes({
       }
 
       try {
-        const run = await service.create(request.actorId!, parsed.data);
+        const { created, run } = await service.create(request.actorId!, parsed.data);
 
-        return reply.code(201).send(run);
+        return reply.code(created ? 201 : 200).send(run);
       } catch (error) {
+        if (error instanceof IdConflictError) {
+          return reply.code(409).send({ error: 'ID_CONFLICT' });
+        }
+
         if (error instanceof QuotaExceededError) {
           return reply.code(409).send({
             error: 'QUOTA_EXCEEDED',

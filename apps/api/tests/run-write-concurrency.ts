@@ -188,7 +188,7 @@ function recordEvents(runId: string) {
 }
 
 async function newRun() {
-  const run = await runs.create(ownerId, { title: 'Concurrency' });
+  const { run } = await runs.create(ownerId, { title: 'Concurrency' });
 
   await prisma.runParticipant.create({
     data: { runId: run.id, userId: collaboratorId, role: 'PLAYER' },

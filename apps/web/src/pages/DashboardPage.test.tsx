@@ -138,7 +138,7 @@ describe('DashboardPage', () => {
       title: 'Pokémon Esmeralda',
     };
 
-    vi.mocked(createRun).mockResolvedValue(created);
+    vi.mocked(createRun).mockResolvedValue({ created: true, run: created });
 
     renderDashboard();
 
@@ -160,6 +160,7 @@ describe('DashboardPage', () => {
 
     await waitFor(() => {
       expect(createRun).toHaveBeenCalledWith({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         title: 'Pokémon Esmeralda',
         description: null,
       });
